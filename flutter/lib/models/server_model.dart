@@ -414,6 +414,11 @@ class ServerModel with ChangeNotifier {
       if (bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y') {
         await checkFloatingWindowPermission();
       }
+      // NextPOS station builds: support is the app's only job, so no "this starts the service" warning.
+      if (bind.isDisableSettings()) {
+        startService();
+        return;
+      }
       final res = await parent.target?.dialogManager
           .show<bool>((setState, close, context) {
         submit() => close(true);

@@ -72,6 +72,8 @@ pub const HARD_OPTIONS: &[(&str, &str)] = &[
 pub const BUILTIN_OPTIONS: &[(&str, &str)] = &[
     ("allow-command-line-settings-when-settings-disabled", "Y"),
     ("register-device", "N"),
+    // Staff can't stop support on the tablet; the store switches it off through NextPOS.
+    ("hide-stop-service", "Y"),
 ];
 
 /// Puts the built-in settings above everything else. Safe to call more than once.
@@ -132,6 +134,7 @@ mod tests {
         assert!(BUILTIN_OPTIONS
             .contains(&("allow-command-line-settings-when-settings-disabled", "Y")));
         assert!(BUILTIN_OPTIONS.contains(&("register-device", "N")));
+        assert!(BUILTIN_OPTIONS.contains(&("hide-stop-service", "Y")));
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("show-scam-warning", "N")));
     }
 
