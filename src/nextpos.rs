@@ -5,6 +5,12 @@
 //! so they are not in the source. When set, they override anything stored on
 //! the device or given on the command line, so the program only ever talks to
 //! our servers.
+//!
+//! It also locks the program down to what a NextPOS station needs: it only
+//! takes support sessions, never connects out, and has file transfer, the
+//! clipboard, the update check, accounts and the settings screen switched off.
+//! These can't be changed on the device. NextPOS still sets the access secret
+//! from the command line.
 
 use hbb_common::config;
 use std::collections::HashMap;
@@ -30,13 +36,50 @@ pub fn build_settings() -> Vec<(&'static str, &'static str)> {
     out
 }
 
+/// Features a station doesn't need, switched off for good (`Config` options).
+pub const LOCKED_OPTIONS: &[(&str, &str)] = &[
+    ("enable-file-transfer", "N"),
+    ("enable-clipboard", "N"),
+    ("enable-file-copy-paste", "N"),
+    ("enable-audio", "N"),
+    ("enable-camera", "N"),
+    ("enable-terminal", "N"),
+    ("enable-tunnel", "N"),
+    ("enable-remote-printer", "N"),
+    ("enable-remote-restart", "N"),
+    ("enable-lan-discovery", "N"),
+    ("direct-server", "N"),
+    ("allow-remote-config-modification", "N"),
+];
+
+/// This device's own settings (`LocalConfig` options): no update check or self-update.
+pub const LOCKED_LOCAL_OPTIONS: &[(&str, &str)] =
+    &[("enable-check-update", "N"), ("allow-auto-update", "N")];
+
+/// Fixed for the program's life: incoming sessions only, no settings screen,
+/// no address book or account sign-in, nothing listening for direct connections.
+pub const HARD_OPTIONS: &[(&str, &str)] = &[
+    ("conn-type", "incoming"),
+    ("disable-settings", "Y"),
+    ("disable-ab", "Y"),
+    ("disable-account", "Y"),
+    ("disable-tcp-listen", "Y"),
+];
+
+/// With the settings screen off, NextPOS still sets the access secret from the command line.
+pub const BUILTIN_OPTIONS: &[(&str, &str)] =
+    &[("allow-command-line-settings-when-settings-disabled", "Y")];
+
 /// Puts the built-in settings above everything else. Safe to call more than once.
 pub fn apply_build_settings() {
     let settings = build_settings();
-    if settings.is_empty() {
-        return;
-    }
-    apply_to(&mut config::OVERWRITE_SETTINGS.write().unwrap(), &settings);
+    let mut over = config::OVERWRITE_SETTINGS.write().unwrap();
+    apply_to(&mut over, &settings);
+    apply_to(&mut over, LOCKED_OPTIONS);
+    drop(over);
+    apply_to(&mut config::OVERWRITE_LOCAL_SETTINGS.write().unwrap(), LOCKED_LOCAL_OPTIONS);
+    apply_to(&mut config::HARD_SETTINGS.write().unwrap(), HARD_OPTIONS);
+    apply_to(&mut config::BUILTIN_SETTINGS.write().unwrap(), BUILTIN_OPTIONS);
 }
 
 fn apply_to(over: &mut HashMap<String, String>, settings: &[(&str, &str)]) {
@@ -70,6 +113,20 @@ mod tests {
         assert_eq!(over["custom-rendezvous-server"], "ours.example:21116");
         assert_eq!(over["key"], "abc=");
         assert_eq!(over["other-option"], "kept");
+    }
+
+    #[test]
+    fn station_features_are_switched_off() {
+        for (k, v) in LOCKED_OPTIONS {
+            assert!(k.starts_with("enable-") || k.starts_with("allow-") || *k == "direct-server");
+            assert!(!config::option2bool(k, v), "{k} would still be on");
+        }
+        for (k, v) in LOCKED_LOCAL_OPTIONS {
+            assert!(!config::option2bool(k, v), "{k} would still be on");
+        }
+        assert!(HARD_OPTIONS.contains(&("conn-type", "incoming")));
+        assert!(BUILTIN_OPTIONS
+            .contains(&("allow-command-line-settings-when-settings-disabled", "Y")));
     }
 
     #[test]
