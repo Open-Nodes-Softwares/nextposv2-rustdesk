@@ -334,6 +334,13 @@ impl RendezvousMediator {
         let start_lan_listening = true;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let start_lan_listening = crate::platform::is_installed();
+        // NextPOS: with LAN discovery off, don't open its port at all; the listener would
+        // only ever ignore what arrives.
+        let start_lan_listening = start_lan_listening
+            && config::option2bool(
+                "enable-lan-discovery",
+                &Config::get_option("enable-lan-discovery"),
+            );
         if start_lan_listening {
             std::thread::spawn(move || {
                 allow_err!(super::lan::start_listening());

@@ -62,9 +62,15 @@ pub const SECRET_ONLY_OPTIONS: &[(&str, &str)] = &[
 ];
 
 /// This device's own settings (`LocalConfig` options): no update check or self-update,
-/// and no warning about phone scams (sessions come only through the portal).
-pub const LOCKED_LOCAL_OPTIONS: &[(&str, &str)] =
-    &[("enable-check-update", "N"), ("allow-auto-update", "N"), ("show-scam-warning", "N")];
+/// no warning about phone scams (sessions come only through the portal), and no IPv6 or
+/// WebRTC direct connections, so nothing asks outside STUN servers for our address.
+pub const LOCKED_LOCAL_OPTIONS: &[(&str, &str)] = &[
+    ("enable-check-update", "N"),
+    ("allow-auto-update", "N"),
+    ("show-scam-warning", "N"),
+    ("enable-ipv6-punch", "N"),
+    ("enable-webrtc", "N"),
+];
 
 /// Fixed for the program's life: incoming sessions only, no settings screen,
 /// no address book or account sign-in, nothing listening for direct connections.
@@ -149,6 +155,9 @@ mod tests {
         assert!(BUILTIN_OPTIONS.contains(&("register-device", "N")));
         assert!(BUILTIN_OPTIONS.contains(&("hide-stop-service", "Y")));
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("show-scam-warning", "N")));
+        assert!(LOCKED_LOCAL_OPTIONS.contains(&("enable-ipv6-punch", "N")));
+        assert!(LOCKED_LOCAL_OPTIONS.contains(&("enable-webrtc", "N")));
+        assert!(LOCKED_OPTIONS.contains(&("enable-lan-discovery", "N")));
     }
 
     #[test]
