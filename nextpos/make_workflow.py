@@ -53,6 +53,16 @@ ENCRYPT_WINDOWS = """
           retention-days: 14
 """
 
+# GitHub's windows-2022 image has no unzip, which subosito/flutter-action needs; without it
+# the Flutter install quietly does nothing (seen 2026-12-16, run 49962618450).
+UNZIP_WINDOWS = """      - name: NextPOS - unzip for the Flutter install
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
+          unzip -v | Select-Object -First 1
+
+"""
+
 ENCRYPT_ANDROID = """
       - name: NextPOS - encrypt the app
         shell: bash
@@ -155,6 +165,10 @@ def main():
         text = text.replace("${{ inputs.upload-artifact }}", "true")
         text = drop_matrix_entries(text)
         if name == "build-for-windows-flutter":
+            marker = "      - name: Install flutter\n"
+            if text.count(marker) != 1:
+                sys.exit("Install flutter step not found once in the Windows job")
+            text = text.replace(marker, UNZIP_WINDOWS + marker)
             text = text.rstrip("\n") + "\n" + ENCRYPT_WINDOWS + "\n"
         if name == "build-rustdesk-android":
             text = text.rstrip("\n") + "\n" + ENCRYPT_ANDROID + "\n"
