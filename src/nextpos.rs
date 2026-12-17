@@ -7,6 +7,7 @@
 //! our servers.
 
 use hbb_common::config;
+use std::collections::HashMap;
 
 const ID_SERVER: Option<&str> = option_env!("NEXTPOS_ID_SERVER");
 const SERVER_KEY: Option<&str> = option_env!("NEXTPOS_SERVER_KEY");
@@ -35,15 +36,21 @@ pub fn apply_build_settings() {
     if settings.is_empty() {
         return;
     }
-    let mut over = config::OVERWRITE_SETTINGS.write().unwrap();
+    apply_to(&mut config::OVERWRITE_SETTINGS.write().unwrap(), &settings);
+}
+
+fn apply_to(over: &mut HashMap<String, String>, settings: &[(&str, &str)]) {
     for (k, v) in settings {
-        over.insert(k.to_owned(), v.to_owned());
+        over.insert((*k).to_owned(), (*v).to_owned());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // These tests never touch the program's shared settings, so other tests
+    // in the same run see the device's settings unchanged.
 
     #[test]
     fn id_and_key_go_together() {
@@ -54,10 +61,21 @@ mod tests {
     }
 
     #[test]
-    fn applied_settings_win() {
-        apply_build_settings();
-        for (k, v) in build_settings() {
-            assert_eq!(config::Config::get_option(k), v);
-        }
+    fn built_in_settings_replace_stored_ones() {
+        let mut over = HashMap::new();
+        over.insert("custom-rendezvous-server".to_owned(), "elsewhere.example".to_owned());
+        over.insert("other-option".to_owned(), "kept".to_owned());
+        let ours = [("custom-rendezvous-server", "ours.example:21116"), ("key", "abc=")];
+        apply_to(&mut over, &ours);
+        assert_eq!(over["custom-rendezvous-server"], "ours.example:21116");
+        assert_eq!(over["key"], "abc=");
+        assert_eq!(over["other-option"], "kept");
+    }
+
+    #[test]
+    fn empty_values_are_ignored() {
+        assert_eq!(non_empty(Some("  ")), None);
+        assert_eq!(non_empty(None), None);
+        assert_eq!(non_empty(Some(" a ")), Some("a"));
     }
 }
