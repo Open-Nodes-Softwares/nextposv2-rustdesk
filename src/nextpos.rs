@@ -52,9 +52,10 @@ pub const LOCKED_OPTIONS: &[(&str, &str)] = &[
     ("allow-remote-config-modification", "N"),
 ];
 
-/// This device's own settings (`LocalConfig` options): no update check or self-update.
+/// This device's own settings (`LocalConfig` options): no update check or self-update,
+/// and no warning about phone scams (sessions come only through the portal).
 pub const LOCKED_LOCAL_OPTIONS: &[(&str, &str)] =
-    &[("enable-check-update", "N"), ("allow-auto-update", "N")];
+    &[("enable-check-update", "N"), ("allow-auto-update", "N"), ("show-scam-warning", "N")];
 
 /// Fixed for the program's life: incoming sessions only, no settings screen,
 /// no address book or account sign-in, nothing listening for direct connections.
@@ -67,8 +68,11 @@ pub const HARD_OPTIONS: &[(&str, &str)] = &[
 ];
 
 /// With the settings screen off, NextPOS still sets the access secret from the command line.
-pub const BUILTIN_OPTIONS: &[(&str, &str)] =
-    &[("allow-command-line-settings-when-settings-disabled", "Y")];
+/// No calls to a RustDesk Pro account server (port 21114): we run the free servers only.
+pub const BUILTIN_OPTIONS: &[(&str, &str)] = &[
+    ("allow-command-line-settings-when-settings-disabled", "Y"),
+    ("register-device", "N"),
+];
 
 /// Puts the built-in settings above everything else. Safe to call more than once.
 pub fn apply_build_settings() {
@@ -127,6 +131,8 @@ mod tests {
         assert!(HARD_OPTIONS.contains(&("conn-type", "incoming")));
         assert!(BUILTIN_OPTIONS
             .contains(&("allow-command-line-settings-when-settings-disabled", "Y")));
+        assert!(BUILTIN_OPTIONS.contains(&("register-device", "N")));
+        assert!(LOCKED_LOCAL_OPTIONS.contains(&("show-scam-warning", "N")));
     }
 
     #[test]

@@ -401,7 +401,8 @@ class ServerModel with ChangeNotifier {
         stopService();
       }
     } else {
-      if (isAndroid) {
+      // NextPOS station builds lock the settings: no log folder or file-transfer folder to pick.
+      if (isAndroid && !bind.isDisableSettings()) {
         try {
           await AndroidDocuments.requireLogFolder();
           await showAndroidFileTransferSetup(gFFI);
