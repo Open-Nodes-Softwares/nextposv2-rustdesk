@@ -52,6 +52,15 @@ pub const LOCKED_OPTIONS: &[(&str, &str)] = &[
     ("allow-remote-config-modification", "N"),
 ];
 
+/// Windows stations: sessions open only with the access secret NextPOS sets, and
+/// nobody at the till is asked to accept (the same as the station kit). Not on
+/// Android yet: nothing sets the secret there until NextPOS has a way to.
+#[cfg(windows)]
+pub const SECRET_ONLY_OPTIONS: &[(&str, &str)] = &[
+    ("verification-method", "use-permanent-password"),
+    ("approve-mode", "password"),
+];
+
 /// This device's own settings (`LocalConfig` options): no update check or self-update,
 /// and no warning about phone scams (sessions come only through the portal).
 pub const LOCKED_LOCAL_OPTIONS: &[(&str, &str)] =
@@ -82,6 +91,8 @@ pub fn apply_build_settings() {
     let mut over = config::OVERWRITE_SETTINGS.write().unwrap();
     apply_to(&mut over, &settings);
     apply_to(&mut over, LOCKED_OPTIONS);
+    #[cfg(windows)]
+    apply_to(&mut over, SECRET_ONLY_OPTIONS);
     drop(over);
     apply_to(&mut config::OVERWRITE_LOCAL_SETTINGS.write().unwrap(), LOCKED_LOCAL_OPTIONS);
     apply_to(&mut config::HARD_SETTINGS.write().unwrap(), HARD_OPTIONS);
@@ -131,6 +142,8 @@ mod tests {
             assert!(!config::option2bool(k, v), "{k} would still be on");
         }
         assert!(HARD_OPTIONS.contains(&("conn-type", "incoming")));
+        #[cfg(windows)]
+        assert!(SECRET_ONLY_OPTIONS.contains(&("verification-method", "use-permanent-password")));
         assert!(BUILTIN_OPTIONS
             .contains(&("allow-command-line-settings-when-settings-disabled", "Y")));
         assert!(BUILTIN_OPTIONS.contains(&("register-device", "N")));
