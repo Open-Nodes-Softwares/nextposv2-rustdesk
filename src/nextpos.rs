@@ -107,6 +107,21 @@ pub fn is_station() -> bool {
     hbb_common::config::is_disable_settings()
 }
 
+/// Per-session permissions sent by the ID server (RustDesk Pro's "control permissions")
+/// can switch features like file transfer back on. A station ignores them, so only its
+/// own locked settings count, whatever a server sends.
+pub fn station_permissions<T>(from_server: Option<T>) -> Option<T> {
+    permissions_for(is_station(), from_server)
+}
+
+fn permissions_for<T>(station: bool, from_server: Option<T>) -> Option<T> {
+    if station {
+        None
+    } else {
+        from_server
+    }
+}
+
 /// Puts the built-in settings above everything else. Safe to call more than once.
 pub fn apply_build_settings() {
     let settings = build_settings();
@@ -133,6 +148,13 @@ mod tests {
 
     // These tests never touch the program's shared settings, so other tests
     // in the same run see the device's settings unchanged.
+
+    #[test]
+    fn stations_ignore_permissions_from_the_server() {
+        assert_eq!(permissions_for(true, Some("file transfer on")), None);
+        assert_eq!(permissions_for(false, Some("file transfer on")), Some("file transfer on"));
+        assert_eq!(permissions_for::<&str>(false, None), None);
+    }
 
     #[test]
     fn id_and_key_go_together() {

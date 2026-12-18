@@ -539,6 +539,10 @@ impl Connection {
         // Android is not supported yet, so we always set control_permissions to None.
         #[cfg(target_os = "android")]
         let control_permissions = None;
+        // NextPOS: a station takes no permissions from the ID server (a RustDesk Pro
+        // feature that can switch features back on per session); only its own locked
+        // settings count.
+        let control_permissions = crate::nextpos::station_permissions(control_permissions);
         let _raii_id = raii::ConnectionID::new(id);
         let _raii_control_permissions_id =
             raii::ControlPermissionsID::new(id, &control_permissions);
