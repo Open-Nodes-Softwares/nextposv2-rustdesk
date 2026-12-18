@@ -99,7 +99,12 @@ pub const BUILTIN_OPTIONS: &[(&str, &str)] = &[
 /// and the command-line switches NextPOS uses (`--silent-install`, `--password`,
 /// `--get-id`) work as before.
 pub fn station_opens_no_window(args: &[String], connects_out: bool) -> bool {
-    hbb_common::config::is_disable_settings() && (args.is_empty() || connects_out)
+    is_station() && (args.is_empty() || connects_out)
+}
+
+/// True on a NextPOS station build (the settings screen is locked off for good).
+pub fn is_station() -> bool {
+    hbb_common::config::is_disable_settings()
 }
 
 /// Puts the built-in settings above everything else. Safe to call more than once.

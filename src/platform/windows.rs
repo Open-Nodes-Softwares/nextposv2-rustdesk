@@ -1389,6 +1389,11 @@ pub fn get_install_options() -> String {
 }
 
 pub fn get_silent_install_options(printer_override: Option<bool>) -> &'static str {
+    // NextPOS: a station gets no desktop or Start menu shortcut (the program opens no
+    // window there) and never the remote printer (switched off).
+    if crate::nextpos::is_station() {
+        return "";
+    }
     if !is_win_10_or_greater() {
         return "desktopicon startmenu";
     }
@@ -1740,7 +1745,8 @@ if exist \"{tmp_path}\\{app_name} Tray.lnk\" del /f /q \"{tmp_path}\\{app_name} 
         Config::set_option("api-server".into(), lic.api);
     }
 
-    let tray_shortcuts = if config::is_outgoing_only() {
+    // NextPOS: no tray, so no tray shortcut in Startup on a station.
+    let tray_shortcuts = if config::is_outgoing_only() || crate::nextpos::is_station() {
         "".to_owned()
     } else {
         format!("
