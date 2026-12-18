@@ -110,6 +110,12 @@ pub fn core_main() -> Option<CoreMainAction> {
             hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
         }
     }
+    // NextPOS: no main window and no connecting out on a Windows station.
+    #[cfg(target_os = "windows")]
+    if crate::nextpos::station_opens_no_window(&args, _is_flutter_invoke_new_connection) {
+        log::info!("NextPOS station: no window");
+        return None;
+    }
     #[cfg(not(debug_assertions))]
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     register_breakdown_handler(breakdown_callback);

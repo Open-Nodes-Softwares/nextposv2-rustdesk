@@ -89,7 +89,18 @@ pub const BUILTIN_OPTIONS: &[(&str, &str)] = &[
     ("register-device", "N"),
     // Staff can't stop support on the tablet; the store switches it off through NextPOS.
     ("hide-stop-service", "Y"),
+    // No tray icon on Windows: nothing on a till to click, open or quit.
+    ("hide-tray", "Y"),
 ];
+
+/// Windows stations have no RustDesk window: started with no arguments (a shortcut, a
+/// double-click) or asked to connect out, the program just exits. The connection window
+/// (`--cm`) still opens during a session, as it carries the "Support is connected" banner,
+/// and the command-line switches NextPOS uses (`--silent-install`, `--password`,
+/// `--get-id`) work as before.
+pub fn station_opens_no_window(args: &[String], connects_out: bool) -> bool {
+    hbb_common::config::is_disable_settings() && (args.is_empty() || connects_out)
+}
 
 /// Puts the built-in settings above everything else. Safe to call more than once.
 pub fn apply_build_settings() {
@@ -154,6 +165,7 @@ mod tests {
             .contains(&("allow-command-line-settings-when-settings-disabled", "Y")));
         assert!(BUILTIN_OPTIONS.contains(&("register-device", "N")));
         assert!(BUILTIN_OPTIONS.contains(&("hide-stop-service", "Y")));
+        assert!(BUILTIN_OPTIONS.contains(&("hide-tray", "Y")));
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("show-scam-warning", "N")));
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("enable-ipv6-punch", "N")));
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("enable-webrtc", "N")));
