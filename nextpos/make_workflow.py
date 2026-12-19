@@ -25,6 +25,12 @@ name: NextPOS build (Windows x64, Android arm64)
 
 on:
   workflow_dispatch:
+    inputs:
+      servers:
+        description: "Which servers the build is for: production, or the bench's test servers"
+        type: choice
+        options: [production, staging]
+        default: production
   push:
     branches: ["NXTPOSV2RS-*"]
 
@@ -50,7 +56,7 @@ ENCRYPT_WINDOWS = """
       - name: NextPOS - upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nextpos-windows-${{ matrix.job.arch }}
+          name: nextpos-windows-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
           path: nextpos-windows.tar.enc
           retention-days: 14
 """
@@ -81,7 +87,7 @@ ENCRYPT_ANDROID = """
       - name: NextPOS - upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nextpos-android-${{ matrix.job.arch }}
+          name: nextpos-android-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
           path: nextpos-android.tar.enc
           retention-days: 14
 """
@@ -176,11 +182,13 @@ def main():
     env = env.replace('"${{ inputs.upload-artifact }}"', '"true"')
     env = env.replace('"${{ inputs.publish-update-metadata }}"', '"false"')
     env = env.rstrip("\n") + "\n  # NextPOS: our servers, built in. Kept in the repo's secrets, not the source.\n"
-    env += '  NEXTPOS_ID_SERVER: "${{ secrets.NEXTPOS_ID_SERVER }}"\n'
-    env += '  NEXTPOS_SERVER_KEY: "${{ secrets.NEXTPOS_SERVER_KEY }}"\n'
-    env += '  NEXTPOS_RELAY_SERVER: "${{ secrets.NEXTPOS_RELAY_SERVER }}"\n\n'
     if "inputs." in env:
         sys.exit("env still refers to inputs: " + env)
+    # A push builds for production; a manual run can build for the bench's test servers instead.
+    for name in ("ID_SERVER", "SERVER_KEY", "RELAY_SERVER"):
+        env += (f'  NEXTPOS_{name}: "${{{{ inputs.servers == \'staging\' && secrets.NEXTPOS_STAGING_{name}'
+                f' || secrets.NEXTPOS_{name} }}}}"\n')
+    env += '  NEXTPOS_SERVERS: "${{ inputs.servers || \'production\' }}"\n\n'
 
     jobs = {}
     for block in split_blocks(lines[jobs_start + 1:], 2):

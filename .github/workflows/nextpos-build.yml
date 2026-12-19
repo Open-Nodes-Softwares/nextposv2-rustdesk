@@ -3,6 +3,12 @@ name: NextPOS build (Windows x64, Android arm64)
 
 on:
   workflow_dispatch:
+    inputs:
+      servers:
+        description: "Which servers the build is for: production, or the bench's test servers"
+        type: choice
+        options: [production, staging]
+        default: production
   push:
     branches: ["NXTPOSV2RS-*"]
 
@@ -51,9 +57,10 @@ env:
   PUBLISH_UPDATE_METADATA: "false"
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
   # NextPOS: our servers, built in. Kept in the repo's secrets, not the source.
-  NEXTPOS_ID_SERVER: "${{ secrets.NEXTPOS_ID_SERVER }}"
-  NEXTPOS_SERVER_KEY: "${{ secrets.NEXTPOS_SERVER_KEY }}"
-  NEXTPOS_RELAY_SERVER: "${{ secrets.NEXTPOS_RELAY_SERVER }}"
+  NEXTPOS_ID_SERVER: "${{ inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_ID_SERVER || secrets.NEXTPOS_ID_SERVER }}"
+  NEXTPOS_SERVER_KEY: "${{ inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_SERVER_KEY || secrets.NEXTPOS_SERVER_KEY }}"
+  NEXTPOS_RELAY_SERVER: "${{ inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_RELAY_SERVER || secrets.NEXTPOS_RELAY_SERVER }}"
+  NEXTPOS_SERVERS: "${{ inputs.servers || 'production' }}"
 
 jobs:
   nextpos-workflow-is-generated:
@@ -498,7 +505,7 @@ jobs:
       - name: NextPOS - upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nextpos-windows-${{ matrix.job.arch }}
+          name: nextpos-windows-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
           path: nextpos-windows.tar.enc
           retention-days: 14
 
@@ -797,6 +804,6 @@ jobs:
       - name: NextPOS - upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nextpos-android-${{ matrix.job.arch }}
+          name: nextpos-android-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
           path: nextpos-android.tar.enc
           retention-days: 14
