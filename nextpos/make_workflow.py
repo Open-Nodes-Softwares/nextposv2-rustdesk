@@ -5,6 +5,8 @@ they depend on. Nothing is published: RustDesk's release and artifact uploads ar
 switched off, and each job uploads one encrypted file instead, because a public
 repo's artifacts can be downloaded by anyone. Run it again after moving to a new
 RustDesk release: python nextpos/make_workflow.py
+With --check it changes nothing and fails if the workflow isn't what it would write
+(edited by hand, or not regenerated); the workflow's first job runs that check.
 """
 import pathlib
 import re
@@ -85,6 +87,16 @@ ENCRYPT_ANDROID = """
 """
 
 
+CHECK_JOB = """  nextpos-workflow-is-generated:
+    name: NextPOS - workflow matches its generator
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - run: python3 nextpos/make_workflow.py --check
+
+"""
+
+
 def split_blocks(lines, indent):
     """Splits lines into blocks that start at the given indent (a key or a list item)."""
     blocks, cur = [], []
@@ -131,6 +143,29 @@ def disable_publishing(job_lines):
     return out
 
 
+USBMMIDD_MARKER = "          # Download usbmmidd_v2.zip and extract it to ./rustdesk\n"
+PRINTER_START = "          # Download printer driver files and extract them to ./rustdesk\n"
+
+
+def trim_windows_drivers(text):
+    """Keeps the virtual display driver and leaves out the remote printer driver.
+
+    The virtual display lets a session show a back-office PC with no screen plugged in
+    (owner, 2026-12-18). Remote printing is locked off on stations, so its driver isn't shipped.
+    """
+    if text.count(USBMMIDD_MARKER) != 1:
+        sys.exit("virtual display download not found once in the Windows job")
+    text = text.replace(USBMMIDD_MARKER, USBMMIDD_MARKER
+                        + "          # (the virtual display: lets a session show a back-office PC that has no screen plugged in)\n")
+    pat = re.compile(re.escape(PRINTER_START) + r".*?(?=\n\n      - name: )", re.S)
+    text, n = pat.subn("          # NextPOS: no remote printer driver; remote printing is locked off on stations.", text)
+    if n != 1:
+        sys.exit("printer driver download not found once in the Windows job")
+    if "printer_driver" in text:
+        sys.exit("printer driver still in the Windows job")
+    return text
+
+
 def main():
     src = SRC.read_text(encoding="utf-8")
     lines = src.splitlines(keepends=True)
@@ -169,6 +204,7 @@ def main():
             if text.count(marker) != 1:
                 sys.exit("Install flutter step not found once in the Windows job")
             text = text.replace(marker, UNZIP_WINDOWS + marker)
+            text = trim_windows_drivers(text)
             text = text.rstrip("\n") + "\n" + ENCRYPT_WINDOWS + "\n"
         if name == "build-rustdesk-android":
             text = text.rstrip("\n") + "\n" + ENCRYPT_ANDROID + "\n"
@@ -180,7 +216,15 @@ def main():
     for marker in DROP_ENTRIES:
         if marker in body:
             sys.exit(f"matrix entry not removed: {marker}")
-    OUT.write_text(HEADER + env + "jobs:\n" + body.rstrip("\n") + "\n", encoding="utf-8", newline="\n")
+    out = HEADER + env + "jobs:\n" + CHECK_JOB + body.rstrip("\n") + "\n"
+    if "--check" in sys.argv[1:]:
+        current = OUT.read_text(encoding="utf-8").replace("\r\n", "\n") if OUT.exists() else ""
+        if current != out:
+            sys.exit(f"FAIL: {OUT.relative_to(ROOT)} is not what nextpos/make_workflow.py writes; "
+                     "change the generator, not the workflow, then run it again")
+        print(f"PASS: {OUT.relative_to(ROOT)} matches its generator")
+        return
+    OUT.write_text(out, encoding="utf-8", newline="\n")
     print(f"PASS: wrote {OUT.relative_to(ROOT)}")
 
 

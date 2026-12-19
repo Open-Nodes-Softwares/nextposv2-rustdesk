@@ -56,6 +56,13 @@ env:
   NEXTPOS_RELAY_SERVER: "${{ secrets.NEXTPOS_RELAY_SERVER }}"
 
 jobs:
+  nextpos-workflow-is-generated:
+    name: NextPOS - workflow matches its generator
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - run: python3 nextpos/make_workflow.py --check
+
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
 
