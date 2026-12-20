@@ -30,6 +30,14 @@ import '../../models/server_model.dart';
 /// are different widgets.
 bool _cmClosedByOperator = false;
 
+// NextPOS station builds (settings locked): the session window carries NextPOS's
+// name, logo and colours and the "NextPOS support is connected" notice, with no
+// RustDesk branding, permissions panel or chat button.
+bool isNextposStation() => bind.isDisableSettings();
+const kNextposGreen = Color(0xff27AE60);
+const kNextposDarkGreen = Color(0xff17703F);
+const kNextposWindowTitle = 'NextPOS Support';
+
 class DesktopServerPage extends StatefulWidget {
   const DesktopServerPage({Key? key}) : super(key: key);
 
@@ -140,7 +148,9 @@ class ConnectionManagerState extends State<ConnectionManager>
               gFFI.chatModel.showChatPage(MessageKey(client.peerId, client.id));
             });
           }
-          windowManager.setTitle(getWindowNameWithId(client.peerId));
+          windowManager.setTitle(isNextposStation()
+              ? kNextposWindowTitle
+              : getWindowNameWithId(client.peerId));
           gFFI.cmFileModel.updateCurrentClientId(client.id);
         }
       }
@@ -371,7 +381,8 @@ Widget buildConnectionCard(Client client) {
         client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
                 client.type_() == ClientType.terminal ||
-                client.disconnected
+                client.disconnected ||
+                isNextposStation()
             ? Offstage()
             : _PrivilegeBoard(client: client),
         Expanded(
@@ -390,6 +401,16 @@ class _AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isNextposStation()) {
+      return Row(children: [
+        Container(
+          margin: EdgeInsets.symmetric(horizontal: 4.0),
+          child: loadIcon(24),
+        ),
+        Text(kNextposWindowTitle,
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+      ]);
+    }
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 4.0),
       child: loadIcon(30),
@@ -461,10 +482,12 @@ class _CmHeaderState extends State<_CmHeader>
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [
-            Color(0xff00bfe1),
-            Color(0xff0071ff),
-          ],
+          colors: isNextposStation()
+              ? [kNextposGreen, kNextposDarkGreen]
+              : [
+                  Color(0xff00bfe1),
+                  Color(0xff0071ff),
+                ],
         ),
       ),
       margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 10.0),
@@ -483,6 +506,16 @@ class _CmHeaderState extends State<_CmHeader>
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (isNextposStation())
+                  FittedBox(
+                    child: Text(
+                      'NextPOS support is connected',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14),
+                    ),
+                  ).marginOnly(bottom: 6.0),
                 FittedBox(
                     child: Text(
                   client.name,
@@ -494,12 +527,13 @@ class _CmHeaderState extends State<_CmHeader>
                   ),
                   maxLines: 1,
                 )),
-                FittedBox(
-                  child: Text(
-                    "(${client.peerId})",
-                    style: TextStyle(color: Colors.white, fontSize: 14),
+                if (!isNextposStation())
+                  FittedBox(
+                    child: Text(
+                      "(${client.peerId})",
+                      style: TextStyle(color: Colors.white, fontSize: 14),
+                    ),
                   ),
-                ),
                 if (client.type_() == ClientType.terminal)
                   FittedBox(
                     child: Text(
@@ -556,6 +590,7 @@ class _CmHeaderState extends State<_CmHeader>
           ),
           Offstage(
             offstage: !client.authorized ||
+                isNextposStation() ||
                 (client.type_() != ClientType.remote &&
                     client.type_() != ClientType.file &&
                     client.type_() != ClientType.camera),

@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" viewBox="66.993 897.484 26 26"><linearGradient id="a" x1=".148" x2=".845" y1=".851" y2=".154" gradientTransform="matrix(26.301 0 0 26.331 90.674 911.757)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0071ff"/><stop offset="1" stop-color="#00bfe1"/></linearGradient><defs><linearGradient xlink:href="#a" id="b" x1=".148" x2=".845" y1=".851" y2=".154" gradientTransform="matrix(26.00048 0 0 25.99935 66.993 897.485)" gradientUnits="userSpaceOnUse"/></defs><path fill="url(#b)" d="m89.318 903.552-2.135 2.122c-.376.337-.558.879-.347 1.337 1.422 2.976.882 6.524-1.452 8.856-2.335 2.331-5.887 2.87-8.866 1.449-.439-.197-.954-.03-1.292.312l-2.17 2.167a1.154 1.154 0 0 0 .208 1.81 13.005 13.005 0 0 0 15.91-1.912 12.97 12.97 0 0 0 1.956-15.887 1.154 1.154 0 0 0-1.812-.254zm-18.467-2.305a12.969 12.969 0 0 0-2.02 15.885 1.154 1.154 0 0 0 1.812.254l2.124-2.11c.385-.336.572-.884.359-1.348-1.423-2.976-.884-6.524 1.451-8.856 2.334-2.332 5.887-2.871 8.866-1.45.434.194.942.033 1.281-.3l2.182-2.18a1.152 1.152 0 0 0-.208-1.81 13.009 13.009 0 0 0-15.893 1.973z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
+  <!-- NextPOS station icon, till (NXTPOSV2-221, design D1 approved by the owner 2026-11-28). -->
+  <rect width="64" height="64" rx="14" fill="#27AE60"/>
+  <circle cx="32" cy="9" r="3" fill="#F5A623"/>
+  <rect x="31" y="10" width="2" height="4" fill="#FFFFFF"/>
+  <rect x="15" y="14" width="34" height="21" rx="6" fill="#FFFFFF"/>
+  <rect x="19" y="18" width="26" height="13" rx="3.5" fill="#17703F"/>
+  <rect x="24.5" y="21" width="4" height="7" rx="2" fill="#FFFFFF"/>
+  <rect x="35.5" y="21" width="4" height="7" rx="2" fill="#FFFFFF"/>
+  <path d="M17 38h30a3 3 0 0 1 2.9 2.3L52 50H12l2.1-9.7A3 3 0 0 1 17 38z" fill="#FFFFFF"/>
+  <rect x="9" y="50" width="46" height="6" rx="3" fill="#FFFFFF"/>
+  <circle cx="22" cy="44" r="1.8" fill="#17703F"/>
+  <circle cx="28" cy="44" r="1.8" fill="#17703F"/>
+  <circle cx="34" cy="44" r="1.8" fill="#17703F"/>
+  <rect x="38.5" y="42.2" width="6" height="3.6" rx="1.8" fill="#17703F"/>
+</svg>
