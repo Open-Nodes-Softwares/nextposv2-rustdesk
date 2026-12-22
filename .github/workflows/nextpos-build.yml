@@ -11,8 +11,8 @@ on:
         default: production
   push:
     branches: ["NXTPOSV2RS-*"]
-  # Pull requests to master (NXTPOSV2RS-66): the same build as a check. A pull request gets no
-  # secrets, so it builds without our servers, signing or the artifact password, and uploads nothing.
+  # Pull requests to master (NXTPOSV2RS-66): the same build as a check. Every pull request, from a
+  # fork or not, builds without our servers, signing or the artifact password, and uploads no build of ours.
   pull_request:
     branches: [master]
 
@@ -55,15 +55,15 @@ env:
   VERSION: "1.5.3"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
-  ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
-  MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
+  ANDROID_SIGNING_KEY: "${{ github.event_name != 'pull_request' && secrets.ANDROID_SIGNING_KEY || '' }}"
+  MACOS_P12_BASE64: "${{ github.event_name != 'pull_request' && secrets.MACOS_P12_BASE64 || '' }}"
   UPLOAD_ARTIFACT: "true"
   PUBLISH_UPDATE_METADATA: "false"
-  SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
+  SIGN_BASE_URL: "${{ github.event_name != 'pull_request' && secrets.SIGN_BASE_URL || '' }}-2"
   # NextPOS: our servers, built in. Kept in the repo's secrets, not the source.
-  NEXTPOS_ID_SERVER: "${{ inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_ID_SERVER || secrets.NEXTPOS_ID_SERVER }}"
-  NEXTPOS_SERVER_KEY: "${{ inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_SERVER_KEY || secrets.NEXTPOS_SERVER_KEY }}"
-  NEXTPOS_RELAY_SERVER: "${{ inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_RELAY_SERVER || secrets.NEXTPOS_RELAY_SERVER }}"
+  NEXTPOS_ID_SERVER: "${{ github.event_name != 'pull_request' && (inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_ID_SERVER || secrets.NEXTPOS_ID_SERVER) || '' }}"
+  NEXTPOS_SERVER_KEY: "${{ github.event_name != 'pull_request' && (inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_SERVER_KEY || secrets.NEXTPOS_SERVER_KEY) || '' }}"
+  NEXTPOS_RELAY_SERVER: "${{ github.event_name != 'pull_request' && (inputs.servers == 'staging' && secrets.NEXTPOS_STAGING_RELAY_SERVER || secrets.NEXTPOS_RELAY_SERVER) || '' }}"
   NEXTPOS_SERVERS: "${{ inputs.servers || 'production' }}"
 
 jobs:

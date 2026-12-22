@@ -33,8 +33,8 @@ on:
         default: production
   push:
     branches: ["NXTPOSV2RS-*"]
-  # Pull requests to master (NXTPOSV2RS-66): the same build as a check. A pull request gets no
-  # secrets, so it builds without our servers, signing or the artifact password, and uploads nothing.
+  # Pull requests to master (NXTPOSV2RS-66): the same build as a check. Every pull request, from a
+  # fork or not, builds without our servers, signing or the artifact password, and uploads no build of ours.
   pull_request:
     branches: [master]
 
@@ -202,10 +202,18 @@ def main():
     env = env.rstrip("\n") + "\n  # NextPOS: our servers, built in. Kept in the repo's secrets, not the source.\n"
     if "inputs." in env:
         sys.exit("env still refers to inputs: " + env)
+    # A pull request never gets signing secrets, even one from a branch in our own repo (NXTPOSV2RS-66).
+    for secret in ('"${{ secrets.ANDROID_SIGNING_KEY }}"', '"${{ secrets.MACOS_P12_BASE64 }}"'):
+        if secret not in env:
+            sys.exit(f"{secret} not found in flutter-build.yml's env")
+        env = env.replace(secret, secret.replace("${{ ", "${{ github.event_name != 'pull_request' && ").replace(" }}", " || '' }}"))
+    if '"${{ secrets.SIGN_BASE_URL }}-2"' not in env:
+        sys.exit("SIGN_BASE_URL not found in flutter-build.yml's env")
+    env = env.replace('"${{ secrets.SIGN_BASE_URL }}-2"', '"${{ github.event_name != \'pull_request\' && secrets.SIGN_BASE_URL || \'\' }}-2"')
     # A push builds for production; a manual run can build for the bench's test servers instead.
     for name in ("ID_SERVER", "SERVER_KEY", "RELAY_SERVER"):
-        env += (f'  NEXTPOS_{name}: "${{{{ inputs.servers == \'staging\' && secrets.NEXTPOS_STAGING_{name}'
-                f' || secrets.NEXTPOS_{name} }}}}"\n')
+        env += (f'  NEXTPOS_{name}: "${{{{ github.event_name != \'pull_request\' && (inputs.servers == \'staging\''
+                f' && secrets.NEXTPOS_STAGING_{name} || secrets.NEXTPOS_{name}) || \'\' }}}}"\n')
     env += '  NEXTPOS_SERVERS: "${{ inputs.servers || \'production\' }}"\n\n'
 
     jobs = {}
