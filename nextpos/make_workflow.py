@@ -33,6 +33,10 @@ on:
         default: production
   push:
     branches: ["NXTPOSV2RS-*"]
+  # Pull requests to master (NXTPOSV2RS-66): the same build as a check. A pull request gets no
+  # secrets, so it builds without our servers, signing or the artifact password, and uploads nothing.
+  pull_request:
+    branches: [master]
 
 permissions:
   contents: read
@@ -41,6 +45,7 @@ permissions:
 
 ENCRYPT_WINDOWS = """
       - name: NextPOS - encrypt and upload the installer
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
@@ -54,6 +59,7 @@ ENCRYPT_WINDOWS = """
           cat nextpos-out/SHA256SUMS
 
       - name: NextPOS - upload
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: nextpos-windows-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
@@ -72,18 +78,23 @@ UNZIP_WINDOWS = """      - name: NextPOS - unzip for the Flutter install
 """
 
 ENCRYPT_ANDROID = """
-      - name: NextPOS - encrypt the app
+      - name: NextPOS - check the package name
         shell: bash
-        env:
-          NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
         run: |
-          test -n "$NEXTPOS_ARTIFACT_PASSWORD" || { echo "NEXTPOS_ARTIFACT_PASSWORD is not set"; exit 1; }
           # The app must carry our permanent package name, never stock RustDesk's (NXTPOSV2RS-57).
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           for apk in signed-apk/*.apk; do
             "$AAPT" dump badging "$apk" | grep -q "^package: name='ca.nextpos.support'" || { echo "$apk is not ca.nextpos.support"; exit 1; }
           done
           echo "PASS: package name is ca.nextpos.support"
+
+      - name: NextPOS - encrypt the app
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$NEXTPOS_ARTIFACT_PASSWORD" || { echo "NEXTPOS_ARTIFACT_PASSWORD is not set"; exit 1; }
           mkdir -p nextpos-out
           cp signed-apk/*.apk nextpos-out/
           (cd nextpos-out && sha256sum * > SHA256SUMS && tar -cf ../nextpos-android.tar *)
@@ -91,6 +102,7 @@ ENCRYPT_ANDROID = """
           cat nextpos-out/SHA256SUMS
 
       - name: NextPOS - upload
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: nextpos-android-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}

@@ -1,0 +1,27 @@
+# The product is NextPOS and our people are the NextPOS Admin Team (NXTPOSV2-350, NXTPOSV2RS-66).
+# Fails a pull request that adds the former company name to a file, a commit message, or its own title
+# or description. Runs on GitHub's machines with no secrets: pull requests here come from forks.
+name: brand
+on:
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: brand-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  brand:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check nothing adds the former company name
+        env:
+          BASE: origin/${{ github.base_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 nextpos/check_brand.py --base "$BASE"

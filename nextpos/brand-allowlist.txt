@@ -1,0 +1,4 @@
+# The only places the former company name may stay in this repo (NXTPOSV2-350, NXTPOSV2RS-66). Only the owner
+# changes this file, by merging. One entry per line: <the exact text that may hold it> | <reason>.
+# nextpos/check_brand.py allows a hit only when it sits inside one of these texts.
+Open-Nodes-Softwares | the GitHub organisation in repo addresses, until the owner renames it
