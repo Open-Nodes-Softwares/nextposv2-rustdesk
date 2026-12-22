@@ -137,7 +137,7 @@ class ServerModel with ChangeNotifier {
     _serverId = IDTextEditingController(text: _emptyIdShow);
 
     /*
-    // initial _hideCm at startup
+    // initital _hideCm at startup
     final verificationMethod =
         bind.mainGetOptionSync(key: kOptionVerificationMethod);
     final approveMode = bind.mainGetOptionSync(key: kOptionApproveMode);
@@ -191,8 +191,8 @@ class ServerModel with ChangeNotifier {
       });
     }
 
-    // Initial keyboard status is off on iOS; Android syncs it from InputService natively.
-    if (isIOS) {
+    // Initial keyboard status is off on mobile
+    if (isMobile) {
       bind.mainSetOption(key: kOptionEnableKeyboard, value: 'N');
     }
   }

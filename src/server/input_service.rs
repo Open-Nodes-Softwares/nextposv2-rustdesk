@@ -434,9 +434,7 @@ fn run_cursor(sp: MouseCursorService, state: &mut StateCursor) -> ResultType<()>
                 #[cfg(all(target_os = "linux", feature = "drm"))]
                 {
                     const CURSOR_CACHE_MAX: usize = 64;
-                    if state.cached_cursor_data.len() >= CURSOR_CACHE_MAX
-                        && super::drm_capturer::is_available_cached()
-                    {
+                    if state.cached_cursor_data.len() >= CURSOR_CACHE_MAX {
                         state.cached_cursor_data.clear();
                         CURSOR_SHAPES.lock().unwrap().clear();
                         // The shape being sent was kept above; keep it past the clear.
@@ -761,14 +759,7 @@ pub async fn setup_uinput(minx: i32, maxx: i32, miny: i32, maxy: i32) -> ResultT
 
     let keyboard = super::uinput::client::UInputKeyboard::new().await?;
     log::info!("UInput keyboard created");
-    let mouse = match super::uinput::client::UInputMouse::new().await {
-        Ok(mouse) => mouse,
-        Err(err) => {
-            // Dropping the keyboard's idle runtime in this async context would panic.
-            keyboard.shutdown_background();
-            return Err(err);
-        }
-    };
+    let mouse = super::uinput::client::UInputMouse::new().await?;
     log::info!("UInput mouse created");
 
     let mut en = ENIGO.lock().unwrap();
@@ -1308,7 +1299,7 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
         #[cfg(target_os = "macos")]
         en.reset_flag();
         for ref ck in evt.modifiers.iter() {
-            if let Some(key) = MODIFIER_MAP.get(&ck.value()) {
+            if let Some(key) = KEY_MAP.get(&ck.value()) {
                 #[cfg(target_os = "macos")]
                 en.add_flag(key);
                 #[cfg(not(target_os = "macos"))]
@@ -1536,16 +1527,22 @@ fn handle_scale(scale: i32) {
     }
 }
 
+pub fn is_enter(evt: &KeyEvent) -> bool {
+    if let Some(key_event::Union::ControlKey(ck)) = evt.union {
+        if ck.value() == ControlKey::Return.value() || ck.value() == ControlKey::NumpadEnter.value()
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 pub async fn lock_screen() {
     cfg_if::cfg_if! {
     if #[cfg(target_os = "linux")] {
         // xdg_screensaver lock not work on Linux from our service somehow
         // loginctl lock-session also not work, they both work run rustdesk from cmd
         std::thread::spawn(|| {
-            // At a lock screen or greeter, Super+L types `l` into its password field.
-            if crate::platform::is_logon_screen() {
-                return;
-            }
             let mut key_event = KeyEvent::new();
 
             key_event.set_chr('l' as _);
@@ -2631,8 +2628,6 @@ impl Drop for TemporaryMouseMoveHandle {
 lazy_static::lazy_static! {
     static ref MODIFIER_MAP: HashMap<i32, Key> = [
         (ControlKey::Alt, Key::Alt),
-        (ControlKey::Menu, Key::Alt),
-        (ControlKey::Option, Key::Option),
         (ControlKey::RAlt, Key::RightAlt),
         (ControlKey::Control, Key::Control),
         (ControlKey::RControl, Key::RightControl),
