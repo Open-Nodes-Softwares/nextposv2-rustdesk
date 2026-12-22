@@ -293,7 +293,7 @@ class _PeerCardState extends State<_PeerCard>
       elevation: 0,
       margin: EdgeInsets.zero,
       // to-do: memory leak here, more investigation needed.
-      // Continuous rebuilds of `Obx()` will cause memory leak here.
+      // Continious rebuilds of `Obx()` will cause memory leak here.
       // The simple demo does not have this issue.
       child: Obx(
         () => Container(
@@ -578,22 +578,18 @@ abstract class BasePeerCard extends StatelessWidget {
     final List<MenuEntryBase<String>> menuItems = [
       _connectAction(context),
       _transferFileAction(context),
-      if (!isViewCameraMenuHidden()) _viewCameraAction(context),
-      if (!isTerminalMenuHidden()) _terminalAction(context),
+      _viewCameraAction(context),
+      _terminalAction(context),
     ];
 
-    if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden()) {
+    if (peer.platform == kPeerPlatformWindows) {
       menuItems.add(_terminalRunAsAdminAction(context));
     }
 
-    if (isDesktop &&
-        peer.platform != kPeerPlatformAndroid &&
-        !isTcpTunnelingMenuHidden()) {
+    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
       menuItems.add(_tcpTunnelingAction(context));
     }
-    if (isWindows &&
-        peer.platform == kPeerPlatformWindows &&
-        !isTcpTunnelingMenuHidden()) {
+    if (isWindows && peer.platform == kPeerPlatformWindows) {
       menuItems.add(_rdpAction(context, peer.id));
     }
     menuItems.add(MenuEntryDivider<String>());
@@ -669,17 +665,13 @@ abstract class BasePeerCard extends StatelessWidget {
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
-        if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
-        if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
+        action('View camera', isViewCamera: true),
+        action('Terminal', isTerminal: true),
+        if (peer.platform == kPeerPlatformWindows)
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
-        if (isDesktop &&
-            peer.platform != kPeerPlatformAndroid &&
-            !isTcpTunnelingMenuHidden())
+        if (isDesktop && peer.platform != kPeerPlatformAndroid)
           action('TCP tunneling', isTcpTunneling: true),
-        if (isWindows &&
-            peer.platform == kPeerPlatformWindows &&
-            !isTcpTunnelingMenuHidden())
+        if (isWindows && peer.platform == kPeerPlatformWindows)
           action('RDP', isRDP: true),
       ],
     );
