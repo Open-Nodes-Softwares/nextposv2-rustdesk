@@ -212,6 +212,9 @@ def main():
         text = re.sub(r"\n    needs: \[validate-update-metadata-keys\]", "", text)
         text = text.replace("${{ !inputs.upload-artifact && matrix.job.arch == 'x86_64' }}", "${{ matrix.job.arch == 'x86_64' }}")
         text = text.replace("${{ inputs.upload-artifact }}", "true")
+        # Our builds ship, so like RustDesk's published builds they use no cache (RustDesk 1.5.5 note above `jobs:`).
+        text = text.replace("${{ !inputs.upload-artifact && github.token || '' }}", "''")
+        text = re.sub(r"\$\{\{ !inputs\.upload-artifact( && [^}]*)? \}\}", "false", text)
         text = drop_matrix_entries(text)
         if name == "build-for-windows-flutter":
             marker = "      - name: Install flutter\n"
