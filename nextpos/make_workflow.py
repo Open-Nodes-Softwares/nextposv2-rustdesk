@@ -78,6 +78,12 @@ ENCRYPT_ANDROID = """
           NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
         run: |
           test -n "$NEXTPOS_ARTIFACT_PASSWORD" || { echo "NEXTPOS_ARTIFACT_PASSWORD is not set"; exit 1; }
+          # The app must carry our permanent package name, never stock RustDesk's (NXTPOSV2RS-57).
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          for apk in signed-apk/*.apk; do
+            "$AAPT" dump badging "$apk" | grep -q "^package: name='ca.nextpos.support'" || { echo "$apk is not ca.nextpos.support"; exit 1; }
+          done
+          echo "PASS: package name is ca.nextpos.support"
           mkdir -p nextpos-out
           cp signed-apk/*.apk nextpos-out/
           (cd nextpos-out && sha256sum * > SHA256SUMS && tar -cf ../nextpos-android.tar *)

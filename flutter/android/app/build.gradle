@@ -98,8 +98,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId "com.carriez.flutter_hbb"
+        // NextPOS: permanent package name (owner, 2026-12-21, NXTPOSV2RS-57). Never stock RustDesk's, so it never updates or clashes with a stock install.
+        applicationId "ca.nextpos.support"
         minSdkVersion 22
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
