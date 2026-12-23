@@ -43,20 +43,9 @@ fn finish_macos_update(result: hbb_common::ResultType<()>) -> Option<CoreMainAct
 /// If it returns [`Some`], the action determines whether to start the UI or report failure.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn core_main() -> Option<CoreMainAction> {
-    // Before global_init: with drm its is_x11() can read Config (allow-drm-capture), and Config
-    // loads from a path named after the custom client's app name. global_init's first two steps
-    // run first, for the custom client: its signature check uses libsodium, and the probe child
-    // must not get past its dispatch. global_init repeats both.
-    #[cfg(all(target_os = "linux", feature = "drm"))]
-    {
-        crate::common::init_sodium();
-        crate::platform::linux::dispatch_wayland_display_probe();
-        crate::load_custom_client();
-    }
     if !crate::common::global_init() {
         return None;
     }
-    #[cfg(not(all(target_os = "linux", feature = "drm")))]
     crate::load_custom_client();
     #[cfg(windows)]
     if !crate::platform::windows::bootstrap() {
@@ -120,6 +109,12 @@ pub fn core_main() -> Option<CoreMainAction> {
             hbb_common::allow_err!(crate::platform::check_autostart_config());
             hbb_common::allow_err!(crate::run_me(vec!["--tray"]));
         }
+    }
+    // NextPOS: no main window and no connecting out on a Windows station.
+    #[cfg(target_os = "windows")]
+    if crate::nextpos::station_opens_no_window(&args, _is_flutter_invoke_new_connection) {
+        log::info!("NextPOS station: no window");
+        return None;
     }
     #[cfg(not(debug_assertions))]
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -532,11 +527,7 @@ pub fn core_main() -> Option<CoreMainAction> {
                     let options = crate::ipc::get_options();
                     println!("{}", options.get(&args[1]).unwrap_or(&"".to_owned()));
                 } else if args.len() == 3 {
-                    #[cfg(all(target_os = "linux", feature = "drm"))]
-                    let drm_capture_was_on = crate::platform::linux::drm_capture_enabled();
                     crate::ipc::set_option(&args[1], &args[2]);
-                    #[cfg(all(target_os = "linux", feature = "drm"))]
-                    crate::ipc::sync_drm_capture_to_service_blocking(drm_capture_was_on);
                 }
             } else {
                 println!("Installation and administrative privileges required!");

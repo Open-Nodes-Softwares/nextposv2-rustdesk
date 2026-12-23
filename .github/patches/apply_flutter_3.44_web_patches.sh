@@ -11,8 +11,7 @@
 #   (cd flutter && flutter build web --release)   # or ./web/js/flutter_build.py
 #
 # Idempotent. To undo the source changes locally:
-#   git checkout -- flutter/lib/common.dart flutter/lib/common/widgets/dialog.dart \
-#     flutter/lib/desktop/pages/connection_page.dart flutter/pubspec.yaml flutter/pubspec.lock
+#   git checkout -- flutter/lib/common.dart flutter/pubspec.yaml flutter/pubspec.lock
 set -euo pipefail
 
 flutter --version | grep -q "Flutter 3\.44\." || {
@@ -25,7 +24,7 @@ flutter --version | grep -q "Flutter 3\.44\." || {
 bash .github/patches/apply_flutter_3.44_source_patches.sh
 
 # Populate the pub cache with the 3.44 dependency resolution.
-(cd flutter && flutter pub get --enforce-lockfile)
+(cd flutter && flutter pub get)
 
 # qr_code_scanner 1.0.1 (unmaintained) reads platformViewRegistry from
 # dart:ui, which Flutter 3.44 removed; point it at dart:ui_web instead. The

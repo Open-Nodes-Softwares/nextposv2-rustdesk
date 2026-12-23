@@ -137,7 +137,7 @@ class ServerModel with ChangeNotifier {
     _serverId = IDTextEditingController(text: _emptyIdShow);
 
     /*
-    // initial _hideCm at startup
+    // initital _hideCm at startup
     final verificationMethod =
         bind.mainGetOptionSync(key: kOptionVerificationMethod);
     final approveMode = bind.mainGetOptionSync(key: kOptionApproveMode);
@@ -191,8 +191,8 @@ class ServerModel with ChangeNotifier {
       });
     }
 
-    // Initial keyboard status is off on iOS; Android syncs it from InputService natively.
-    if (isIOS) {
+    // Initial keyboard status is off on mobile
+    if (isMobile) {
       bind.mainSetOption(key: kOptionEnableKeyboard, value: 'N');
     }
   }
@@ -401,7 +401,8 @@ class ServerModel with ChangeNotifier {
         stopService();
       }
     } else {
-      if (isAndroid) {
+      // NextPOS station builds lock the settings: no log folder or file-transfer folder to pick.
+      if (isAndroid && !bind.isDisableSettings()) {
         try {
           await AndroidDocuments.requireLogFolder();
           await showAndroidFileTransferSetup(gFFI);
@@ -412,6 +413,11 @@ class ServerModel with ChangeNotifier {
       await checkRequestNotificationPermission();
       if (bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y') {
         await checkFloatingWindowPermission();
+      }
+      // NextPOS station builds: support is the app's only job, so no "this starts the service" warning.
+      if (bind.isDisableSettings()) {
+        startService();
+        return;
       }
       final res = await parent.target?.dialogManager
           .show<bool>((setState, close, context) {

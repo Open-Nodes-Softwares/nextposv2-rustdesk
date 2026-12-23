@@ -653,6 +653,8 @@ class _PermissionCheckerState extends State<PermissionChecker> {
             serverModel.inputOk,
             serverModel.toggleInput,
           ),
+          // NextPOS station builds: transfer, audio and clipboard are locked off, so no switches.
+          if (!bind.isDisableSettings())
           PermissionRow(
             translate("Transfer file"),
             serverModel.fileOk,
@@ -672,6 +674,7 @@ class _PermissionCheckerState extends State<PermissionChecker> {
               enabled: !permissionChangeLocked,
               onTap: _selectFolder,
             ),
+          if (!bind.isDisableSettings())
           hasAudioPermission
               ? PermissionRow(translate("Audio Capture"), serverModel.audioOk,
                   serverModel.toggleAudio,
@@ -684,6 +687,7 @@ class _PermissionCheckerState extends State<PermissionChecker> {
                     style: const TextStyle(color: MyTheme.darkGray),
                   ))
                 ]),
+          if (!bind.isDisableSettings())
           PermissionRow(
             translate("Enable clipboard"),
             serverModel.clipboardOk,

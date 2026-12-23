@@ -47,6 +47,12 @@ class HomePageState extends State<HomePage> {
 
   void initPages() {
     _pages.clear();
+    _chatPageTabIndex = -1;
+    // NextPOS station builds: only the screen-sharing page; no chat, no settings.
+    if (isAndroid && bind.isIncomingOnly() && bind.isDisableSettings()) {
+      _pages.add(ServerPage());
+      return;
+    }
     if (!bind.isIncomingOnly()) {
       _pages.add(ConnectionPage(
         appBarActions: [],
@@ -79,7 +85,9 @@ class HomePageState extends State<HomePage> {
             title: appTitle(),
             actions: _pages.elementAt(_selectedIndex).appBarActions,
           ),
-          bottomNavigationBar: BottomNavigationBar(
+          bottomNavigationBar: _pages.length < 2
+              ? null
+              : BottomNavigationBar(
             key: navigationBarKey,
             items: _pages
                 .map((page) =>

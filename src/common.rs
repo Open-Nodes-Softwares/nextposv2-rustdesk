@@ -120,16 +120,7 @@ impl Drop for SimpleCallOnReturn {
     }
 }
 
-/// `sodium_init()` chooses libsodium's implementations, so it runs before anything else uses the
-/// library: a later call swaps Poly1305 under a computation another thread is in the middle of.
-pub fn init_sodium() {
-    if hbb_common::sodiumoxide::init().is_err() {
-        log::error!("Failed to initialize libsodium");
-    }
-}
-
 pub fn global_init() -> bool {
-    init_sodium();
     #[cfg(all(target_os = "linux", feature = "drm"))]
     crate::platform::linux::dispatch_wayland_display_probe();
     #[cfg(target_os = "linux")]
@@ -2516,6 +2507,11 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    load_custom_client_file();
+    crate::nextpos::apply_build_settings();
+}
+
+fn load_custom_client_file() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2614,6 +2610,11 @@ pub fn get_dst_align_rgba() -> usize {
 }
 
 pub fn read_custom_client(config: &str) {
+    read_custom_client_signed(config);
+    crate::nextpos::apply_build_settings();
+}
+
+fn read_custom_client_signed(config: &str) {
     let Ok(data) = decode64(config) else {
         log::error!("Failed to decode custom client config");
         return;
@@ -2809,6 +2810,11 @@ async fn test_bind_ipv6() -> ResultType<SocketAddr> {
 }
 
 pub async fn test_ipv6() -> Option<tokio::task::JoinHandle<()>> {
+    // NextPOS: with IPv6 direct connections off, the address is never used, so don't ask
+    // outside STUN servers for it.
+    if !get_ipv6_punch_enabled() {
+        return None;
+    }
     {
         // One look and one claim of the minute, under one lock: two connections arriving
         // together would otherwise both find it over and both probe.
@@ -2859,7 +2865,7 @@ pub async fn test_ipv6() -> Option<tokio::task::JoinHandle<()>> {
                         && (ip.segments()[0] & 0xe000) == 0x2000
                     {
                         // only use the first one, on mac, the first one is the stable
-                        // one, the last one is the temporary one. The middle ones are deprecated.
+                        // one, the last one is the temporary one. The middle ones are deperecated.
                         *PUBLIC_IPV6_ADDR.lock().unwrap() =
                             Some((SocketAddr::from((ip, 0)), Instant::now()));
                         log::debug!("Found public IPv6 address locally: {}", ip);

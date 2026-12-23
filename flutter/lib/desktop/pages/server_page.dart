@@ -30,6 +30,20 @@ import '../../models/server_model.dart';
 /// are different widgets.
 bool _cmClosedByOperator = false;
 
+// NextPOS station builds (settings locked): the session window carries the NextPOS
+// Remote Support name, icon and colours and the "NextPOS support is connected" notice,
+// with no RustDesk branding, station ID, permissions panel or chat button.
+bool isNextposStation() => bind.isDisableSettings();
+const kNextposGreen = Color(0xff27AE60);
+const kNextposDarkGreen = Color(0xff17703F);
+const kNextposInk = Color(0xff1B2B22);
+const kNextposMuted = Color(0xff5F6B65);
+const kNextposGrey = Color(0xff8A9690);
+const kNextposLine = Color(0xffE1E8E4);
+const kNextposPage = Color(0xffF4F7F5);
+const kNextposRed = Color(0xffD64545);
+const kNextposWindowTitle = 'NextPOS Remote Support';
+
 class DesktopServerPage extends StatefulWidget {
   const DesktopServerPage({Key? key}) : super(key: key);
 
@@ -140,7 +154,9 @@ class ConnectionManagerState extends State<ConnectionManager>
               gFFI.chatModel.showChatPage(MessageKey(client.peerId, client.id));
             });
           }
-          windowManager.setTitle(getWindowNameWithId(client.peerId));
+          windowManager.setTitle(isNextposStation()
+              ? kNextposWindowTitle
+              : getWindowNameWithId(client.peerId));
           gFFI.cmFileModel.updateCurrentClientId(client.id);
         }
       }
@@ -361,6 +377,13 @@ class ConnectionManagerState extends State<ConnectionManager>
 }
 
 Widget buildConnectionCard(Client client) {
+  final card = _buildConnectionCard(client);
+  return isNextposStation()
+      ? Container(color: kNextposPage, child: card)
+      : card;
+}
+
+Widget _buildConnectionCard(Client client) {
   return Consumer<ServerModel>(
     builder: (context, value, child) => Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -371,7 +394,8 @@ Widget buildConnectionCard(Client client) {
         client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
                 client.type_() == ClientType.terminal ||
-                client.disconnected
+                client.disconnected ||
+                isNextposStation()
             ? Offstage()
             : _PrivilegeBoard(client: client),
         Expanded(
@@ -390,6 +414,16 @@ class _AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isNextposStation()) {
+      return Row(children: [
+        Container(
+          margin: EdgeInsets.symmetric(horizontal: 4.0),
+          child: loadIcon(24),
+        ),
+        Text(kNextposWindowTitle,
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+      ]);
+    }
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 4.0),
       child: loadIcon(30),
@@ -455,16 +489,19 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (isNextposStation()) return _buildNextpos();
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [
-            Color(0xff00bfe1),
-            Color(0xff0071ff),
-          ],
+          colors: isNextposStation()
+              ? [kNextposGreen, kNextposDarkGreen]
+              : [
+                  Color(0xff00bfe1),
+                  Color(0xff0071ff),
+                ],
         ),
       ),
       margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 10.0),
@@ -483,6 +520,16 @@ class _CmHeaderState extends State<_CmHeader>
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (isNextposStation())
+                  FittedBox(
+                    child: Text(
+                      'NextPOS support is connected',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14),
+                    ),
+                  ).marginOnly(bottom: 6.0),
                 FittedBox(
                     child: Text(
                   client.name,
@@ -494,12 +541,13 @@ class _CmHeaderState extends State<_CmHeader>
                   ),
                   maxLines: 1,
                 )),
-                FittedBox(
-                  child: Text(
-                    "(${client.peerId})",
-                    style: TextStyle(color: Colors.white, fontSize: 14),
+                if (!isNextposStation())
+                  FittedBox(
+                    child: Text(
+                      "(${client.peerId})",
+                      style: TextStyle(color: Colors.white, fontSize: 14),
+                    ),
                   ),
-                ),
                 if (client.type_() == ClientType.terminal)
                   FittedBox(
                     child: Text(
@@ -556,6 +604,7 @@ class _CmHeaderState extends State<_CmHeader>
           ),
           Offstage(
             offstage: !client.authorized ||
+                isNextposStation() ||
                 (client.type_() != ClientType.remote &&
                     client.type_() != ClientType.file &&
                     client.type_() != ClientType.camera),
@@ -581,6 +630,121 @@ class _CmHeaderState extends State<_CmHeader>
 
   @override
   bool get wantKeepAlive => true;
+
+  // NextPOS station builds: the support icon, the "NextPOS support is connected" notice,
+  // a status pill with the session time, and who is connected. Same facts as RustDesk's
+  // header, without its station ID, permissions or chat.
+  Widget _buildNextpos() {
+    final live = client.authorized && !client.disconnected;
+    final statusColor = live ? kNextposDarkGreen : kNextposGrey;
+    final statusText = !client.authorized
+        ? 'Connecting'
+        : client.disconnected
+            ? 'Session ended'
+            : 'Connected';
+    final name = client.name.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: 14),
+        Center(child: loadIcon(60)),
+        SizedBox(height: 14),
+        Text(
+          live ? 'NextPOS support is connected' : 'NextPOS support',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+              color: kNextposInk, fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        SizedBox(height: 6),
+        Text(
+          live
+              ? 'Your support team can see and control this screen.'
+              : client.disconnected
+                  ? 'Support has left this screen.'
+                  : 'Support is joining this screen.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: kNextposMuted, fontSize: 12.5, height: 1.35),
+        ).paddingSymmetric(horizontal: 12),
+        SizedBox(height: 14),
+        Center(
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.10),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration:
+                    BoxDecoration(color: statusColor, shape: BoxShape.circle),
+              ),
+              SizedBox(width: 7),
+              Text(statusText,
+                  style: TextStyle(
+                      color: statusColor,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600)),
+              if (client.authorized)
+                Obx(() => Text(
+                      '  ·  ${formatDurationToTime(Duration(seconds: _time.value))}',
+                      style: TextStyle(
+                          color: statusColor,
+                          fontSize: 12.5,
+                          fontFeatures: [FontFeature.tabularFigures()]),
+                    )),
+            ]),
+          ),
+        ),
+        SizedBox(height: 18),
+        Container(
+          padding: EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: kNextposLine),
+          ),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: kNextposDarkGreen, shape: BoxShape.circle),
+              child: Text(
+                name.isNotEmpty ? name[0].toUpperCase() : '?',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700),
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Connected by',
+                      style: TextStyle(color: kNextposMuted, fontSize: 11.5)),
+                  SizedBox(height: 2),
+                  Text(
+                    name.isNotEmpty ? name : 'NextPOS support',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: kNextposInk,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ],
+    ).paddingSymmetric(horizontal: 8);
+  }
 
   Widget _buildClientAvatar() {
     return buildAvatarWidget(
@@ -1038,9 +1202,9 @@ class _CmControlPanel extends StatelessWidget {
           children: [
             Expanded(
               child: buildButton(context,
-                  color: Colors.redAccent,
+                  color: isNextposStation() ? kNextposRed : Colors.redAccent,
                   onClick: handleDisconnect,
-                  text: 'Disconnect',
+                  text: isNextposStation() ? 'End session' : 'Disconnect',
                   icon: Icon(
                     Icons.link_off_rounded,
                     color: Colors.white,
@@ -1060,7 +1224,7 @@ class _CmControlPanel extends StatelessWidget {
       children: [
         Expanded(
             child: buildButton(context,
-                color: MyTheme.accent,
+                color: isNextposStation() ? kNextposDarkGreen : MyTheme.accent,
                 onClick: handleClose,
                 text: 'Close',
                 textColor: Colors.white)),
@@ -1144,24 +1308,29 @@ class _CmControlPanel extends StatelessWidget {
       GestureTapDownCallback? onTapDown}) {
     assert(!(onClick == null && onTapDown == null));
     Widget textWidget;
+    final nextpos = isNextposStation();
+    final textStyle = nextpos
+        ? TextStyle(
+            color: textColor, fontSize: 14, fontWeight: FontWeight.w600)
+        : TextStyle(color: textColor);
     if (icon != null) {
       textWidget = Text(
         translate(text),
-        style: TextStyle(color: textColor),
+        style: textStyle,
         textAlign: TextAlign.center,
       );
     } else {
       textWidget = Expanded(
         child: Text(
           translate(text),
-          style: TextStyle(color: textColor),
+          style: textStyle,
           textAlign: TextAlign.center,
         ),
       );
     }
-    final borderRadius = BorderRadius.circular(10.0);
+    final borderRadius = BorderRadius.circular(nextpos ? 8.0 : 10.0);
     final btn = Container(
-      height: 28,
+      height: nextpos ? 40 : 28,
       decoration: BoxDecoration(
           color: color, borderRadius: borderRadius, border: border),
       child: InkWell(
