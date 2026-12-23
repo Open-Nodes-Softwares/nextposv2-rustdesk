@@ -1,9 +1,7 @@
 name: Flutter Nightly Build
 
+# NextPOS (NXTPOSV2RS-66): RustDesk's own automatic runs are off in our repo; our check is nextpos-build.yml.
 on:
-  schedule:
-    # schedule build every night
-    - cron: "0 0 * * *"
   workflow_dispatch:
 
 jobs:

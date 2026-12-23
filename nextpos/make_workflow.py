@@ -33,6 +33,10 @@ on:
         default: production
   push:
     branches: ["NXTPOSV2RS-*"]
+  # Pull requests to master (NXTPOSV2RS-66): the same build as a check. Every pull request, from a
+  # fork or not, builds without our servers, signing or the artifact password, and uploads no build of ours.
+  pull_request:
+    branches: [master]
 
 permissions:
   contents: read
@@ -41,6 +45,7 @@ permissions:
 
 ENCRYPT_WINDOWS = """
       - name: NextPOS - encrypt and upload the installer
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
@@ -54,6 +59,7 @@ ENCRYPT_WINDOWS = """
           cat nextpos-out/SHA256SUMS
 
       - name: NextPOS - upload
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: nextpos-windows-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
@@ -72,18 +78,23 @@ UNZIP_WINDOWS = """      - name: NextPOS - unzip for the Flutter install
 """
 
 ENCRYPT_ANDROID = """
-      - name: NextPOS - encrypt the app
+      - name: NextPOS - check the package name
         shell: bash
-        env:
-          NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
         run: |
-          test -n "$NEXTPOS_ARTIFACT_PASSWORD" || { echo "NEXTPOS_ARTIFACT_PASSWORD is not set"; exit 1; }
           # The app must carry our permanent package name, never stock RustDesk's (NXTPOSV2RS-57).
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           for apk in signed-apk/*.apk; do
             "$AAPT" dump badging "$apk" | grep -q "^package: name='ca.nextpos.support'" || { echo "$apk is not ca.nextpos.support"; exit 1; }
           done
           echo "PASS: package name is ca.nextpos.support"
+
+      - name: NextPOS - encrypt the app
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          NEXTPOS_ARTIFACT_PASSWORD: ${{ secrets.NEXTPOS_ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$NEXTPOS_ARTIFACT_PASSWORD" || { echo "NEXTPOS_ARTIFACT_PASSWORD is not set"; exit 1; }
           mkdir -p nextpos-out
           cp signed-apk/*.apk nextpos-out/
           (cd nextpos-out && sha256sum * > SHA256SUMS && tar -cf ../nextpos-android.tar *)
@@ -91,6 +102,7 @@ ENCRYPT_ANDROID = """
           cat nextpos-out/SHA256SUMS
 
       - name: NextPOS - upload
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: nextpos-android-${{ matrix.job.arch }}${{ env.NEXTPOS_SERVERS == 'staging' && '-staging-test-only' || '' }}
@@ -190,10 +202,18 @@ def main():
     env = env.rstrip("\n") + "\n  # NextPOS: our servers, built in. Kept in the repo's secrets, not the source.\n"
     if "inputs." in env:
         sys.exit("env still refers to inputs: " + env)
+    # A pull request never gets signing secrets, even one from a branch in our own repo (NXTPOSV2RS-66).
+    for secret in ('"${{ secrets.ANDROID_SIGNING_KEY }}"', '"${{ secrets.MACOS_P12_BASE64 }}"'):
+        if secret not in env:
+            sys.exit(f"{secret} not found in flutter-build.yml's env")
+        env = env.replace(secret, secret.replace("${{ ", "${{ github.event_name != 'pull_request' && ").replace(" }}", " || '' }}"))
+    if '"${{ secrets.SIGN_BASE_URL }}-2"' not in env:
+        sys.exit("SIGN_BASE_URL not found in flutter-build.yml's env")
+    env = env.replace('"${{ secrets.SIGN_BASE_URL }}-2"', '"${{ github.event_name != \'pull_request\' && secrets.SIGN_BASE_URL || \'\' }}-2"')
     # A push builds for production; a manual run can build for the bench's test servers instead.
     for name in ("ID_SERVER", "SERVER_KEY", "RELAY_SERVER"):
-        env += (f'  NEXTPOS_{name}: "${{{{ inputs.servers == \'staging\' && secrets.NEXTPOS_STAGING_{name}'
-                f' || secrets.NEXTPOS_{name} }}}}"\n')
+        env += (f'  NEXTPOS_{name}: "${{{{ github.event_name != \'pull_request\' && (inputs.servers == \'staging\''
+                f' && secrets.NEXTPOS_STAGING_{name} || secrets.NEXTPOS_{name}) || \'\' }}}}"\n')
     env += '  NEXTPOS_SERVERS: "${{ inputs.servers || \'production\' }}"\n\n'
 
     jobs = {}

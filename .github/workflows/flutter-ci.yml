@@ -1,21 +1,8 @@
 name: Full Flutter CI
 
+# NextPOS (NXTPOSV2RS-66): RustDesk's own automatic runs are off in our repo; our check is nextpos-build.yml.
 on:
   workflow_dispatch:
-  pull_request:
-    paths-ignore:
-    - "docs/**"
-    - "README.md"
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - ".github/**"
-      - "docs/**"
-      - "README.md"
-      - "res/**"
-      - "appimage/**"
-      - "flatpak/**"
 
 jobs:
   run-ci:
