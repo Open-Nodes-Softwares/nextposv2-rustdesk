@@ -3198,7 +3198,13 @@ pub mod server_side {
     #[no_mangle]
     pub unsafe extern "system" fn Java_ffi_FFI_nextposStatus(env: JNIEnv, _class: JClass) -> jstring {
         let mut env = env;
+        // Before startServer has set the app's folder, reading the config would load an empty one
+        // that could later be saved over the real ID and keys. Say "not started" instead.
+        if config::APP_DIR.read().unwrap().is_empty() {
+            return env.new_string(r#"{"started":false}"#).unwrap_or_default().into_raw();
+        }
         let res = serde_json::json!({
+            "started": true,
             "rustdesk_id": config::Config::get_id(),
             "sessions": crate::server::authed_session_count(),
             "secret_set": crate::nextpos::own_secret::made().is_some(),

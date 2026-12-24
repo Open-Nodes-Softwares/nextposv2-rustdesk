@@ -24,10 +24,14 @@ class TurnOnSupportActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The opener's uid, from the system. Android 14 and later only; older ones are refused.
+        // Who opened it, as the system tells it: the opener's uid when it shares its identity
+        // (Android 14+, ActivityOptions.setShareIdentityEnabled(true)), otherwise the calling
+        // package when opened with startActivityForResult. Neither can be set by the opener.
         val uid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) launchedFromUid else -1
-        val opener = NextposCallers.packageOf(packageManager, uid)
-        if (intent?.action != ACTION_TURN_ON || !NextposCallers.isAllowedUid(packageManager, uid)) {
+        val opener = NextposCallers.packageOf(packageManager, uid) ?: callingPackage
+        val allowed = opener != null &&
+            NextposCallers.isAllowed(NextposCallers.builtIn, opener, NextposCallers.certsOf(packageManager, opener))
+        if (intent?.action != ACTION_TURN_ON || !allowed) {
             Log.w(TAG, "refused: opened by ${opener ?: "an unknown app"}")
             setResult(RESULT_REFUSED)
             finish()

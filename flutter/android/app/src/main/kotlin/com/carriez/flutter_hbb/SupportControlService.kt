@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
+import android.os.HandlerThread
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
@@ -35,10 +35,13 @@ class SupportControlService : Service() {
     }
 
     private lateinit var messenger: Messenger
+    private var refusalsLogged = 0
 
     override fun onCreate() {
         super.onCreate()
-        messenger = Messenger(Handler(Looper.getMainLooper()) { msg ->
+        // Calls are answered on their own thread, so a flood of them can't stall the app.
+        val thread = HandlerThread("NextposControl").apply { start() }
+        messenger = Messenger(Handler(thread.looper) { msg ->
             handle(msg)
             true
         })
@@ -61,8 +64,10 @@ class SupportControlService : Service() {
     private fun handle(msg: Message) {
         val pkg = callerPackage(msg)
         val reply = Message.obtain(null, msg.what)
-        if (!NextposCallers.isAllowed(ALLOWED, pkg, if (pkg == null) emptyList() else certsOf(pkg))) {
-            Log.w(TAG, "refused call ${msg.what} from ${pkg ?: "an unknown caller"}")
+        // Unlisted packages are refused before any certificate is read.
+        val listed = pkg != null && pkg in ALLOWED
+        if (!listed || !NextposCallers.isAllowed(ALLOWED, pkg, certsOf(pkg!!))) {
+            if (refusalsLogged++ < 20) Log.w(TAG, "refused call ${msg.what} from ${pkg ?: "an unknown caller"}")
             reply.arg1 = RESULT_REFUSED
         } else {
             when (msg.what) {
@@ -87,6 +92,7 @@ class SupportControlService : Service() {
             JSONObject()
         }
         return Bundle().apply {
+            putBoolean("started", native.optBoolean("started", false))
             putString("rustdesk_id", native.optString("rustdesk_id", ""))
             putInt("sessions", native.optInt("sessions", 0))
             putBoolean("secret_set", native.optBoolean("secret_set", false))

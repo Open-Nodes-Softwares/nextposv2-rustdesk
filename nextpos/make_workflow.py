@@ -99,10 +99,14 @@ ENCRYPT_ANDROID = """
         run: |
           # The app must carry our permanent package name, never stock RustDesk's (NXTPOSV2RS-57).
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          # Bench builds (servers = staging) are ca.nextpos.support.bench, so they never install over a store's app.
+          want=ca.nextpos.support
+          [ "$NEXTPOS_SERVERS" = staging ] && want=ca.nextpos.support.bench
           for apk in signed-apk/*.apk; do
-            "$AAPT" dump badging "$apk" | grep -q "^package: name='ca.nextpos.support'" || { echo "$apk is not ca.nextpos.support"; exit 1; }
+            b=$("$AAPT" dump badging "$apk")
+            grep -q "^package: name='$want'" <<< "$b" || { echo "$apk is not $want"; exit 1; }
           done
-          echo "PASS: package name is ca.nextpos.support"
+          echo "PASS: package name is $want"
 
       - name: NextPOS - encrypt the app
         if: github.event_name != 'pull_request'

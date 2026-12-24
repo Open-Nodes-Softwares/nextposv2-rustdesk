@@ -110,6 +110,8 @@ android {
         // Bench builds only (servers = staging): extra test callers, never in production.
         if (System.getenv('NEXTPOS_SERVERS') == 'staging') {
             callerLines += rootProject.file('../../nextpos/android-callers-bench.txt').readLines()
+            // A bench build installs beside the real app (ca.nextpos.support.bench), never over it.
+            applicationIdSuffix ".bench"
         }
         def callers = callerLines.collect { it.replaceAll(/#.*/, '').trim() }.findAll { it }.join(';')
         buildConfigField "String", "NEXTPOS_CALLERS", "\"${callers}\""
