@@ -88,7 +88,10 @@ ENCRYPT_ANDROID = """
           cd flutter/android
           test -x ./gradlew || { echo "no gradlew after the Flutter build"; exit 1; }
           ./gradlew :app:testReleaseUnitTest --console=plain
-          ls app/build/test-results/testReleaseUnitTest/TEST-*NextposCallersTest.xml
+          # Flutter puts the app's build folder at flutter/build/app. The results must exist and show no failures.
+          res=$(ls ../build/app/test-results/testReleaseUnitTest/TEST-*NextposCallersTest.xml)
+          grep -q 'tests="[1-9]' "$res" && grep -q 'failures="0"' "$res" && grep -q 'errors="0"' "$res" || { cat "$res"; exit 1; }
+          grep -o -m1 'tests="[0-9]*"' "$res"
           echo "PASS: Android support app unit tests"
 
       - name: NextPOS - check the package name
