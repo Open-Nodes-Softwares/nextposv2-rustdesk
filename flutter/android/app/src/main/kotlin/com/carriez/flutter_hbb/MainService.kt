@@ -254,11 +254,14 @@ class MainService : Service() {
         val homePath = applicationContext.getExternalFilesDir(null)?.absolutePath
             ?: applicationContext.filesDir.absolutePath
         FFI.startServer(configPath, homePath, "")
+        // NextPOS: the support app's own heartbeat to the portal (NXTPOSV2-358).
+        NextposHeartbeat.start(this)
 
         createForegroundNotification()
     }
 
     override fun onDestroy() {
+        NextposHeartbeat.stop()
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
         super.onDestroy()

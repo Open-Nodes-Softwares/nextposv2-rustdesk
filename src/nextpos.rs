@@ -199,9 +199,35 @@ pub mod own_secret {
             hbb_common::log::error!("NextPOS: the new access secret was refused; retrying soon");
             return false;
         }
-        *current = Some((secret, now()));
+        // secret_made tells secrets apart (contract section 8), so it's always later than the last one.
+        let made = next_made(LAST_MADE.load(std::sync::atomic::Ordering::SeqCst), now());
+        LAST_MADE.store(made, std::sync::atomic::Ordering::SeqCst);
+        *current = Some((secret, made));
         hbb_common::log::info!("NextPOS: a new access secret was made");
         true
+    }
+
+    static LAST_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    /// The new secret's time: now, or one second after the last one if that isn't earlier.
+    pub fn next_made(last: u64, now: u64) -> u64 {
+        if now > last {
+            now
+        } else {
+            last + 1
+        }
+    }
+
+    /// `secret_made` as the contract writes it: UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub fn format_made(secs: u64) -> String {
+        hbb_common::chrono::DateTime::<hbb_common::chrono::Utc>::from_timestamp(secs as i64, 0)
+            .map(|d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+            .unwrap_or_default()
+    }
+
+    /// The plain secret and its time, for the support app's own heartbeat only. Never logged.
+    pub fn current() -> Option<(String, u64)> {
+        CURRENT.lock().unwrap().clone()
     }
 
     /// How often the app checks whether a new secret is due (or a failed one needs retrying).
@@ -325,6 +351,15 @@ mod tests {
         assert!(!own_secret::is_due(Some(0), 90 * day, true));
         // A clock that went back doesn't make it due.
         assert!(!own_secret::is_due(Some(5_000), 1_000, false));
+    }
+
+    #[test]
+    fn secret_made_always_moves_forward_and_reads_as_the_contract_says() {
+        assert_eq!(own_secret::next_made(0, 100), 100);
+        assert_eq!(own_secret::next_made(100, 100), 101);
+        assert_eq!(own_secret::next_made(105, 100), 106);
+        assert_eq!(own_secret::format_made(0), "1970-01-01T00:00:00Z");
+        assert_eq!(own_secret::format_made(1_798_000_000), "2026-12-23T04:26:40Z");
     }
 
     #[test]

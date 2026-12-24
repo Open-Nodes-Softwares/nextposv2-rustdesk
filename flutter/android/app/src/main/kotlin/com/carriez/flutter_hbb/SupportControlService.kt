@@ -26,10 +26,15 @@ class SupportControlService : Service() {
     companion object {
         private const val TAG = "NextposControl"
         const val MSG_STATUS = 1
+        /** In charge only. data: store_id, station_id. */
+        const val MSG_SET_IDS = 2
+        /** In charge only. Answers helper_key (130 hex), for the app to report as section 8 says. */
+        const val MSG_HELPER_KEY = 3
 
         const val RESULT_OK = 0
         const val RESULT_REFUSED = 1
         const val RESULT_UNKNOWN_CALL = 2
+        const val RESULT_BAD_REQUEST = 3
 
         private val ALLOWED get() = NextposCallers.builtIn
     }
@@ -74,6 +79,24 @@ class SupportControlService : Service() {
                 MSG_STATUS -> {
                     reply.arg1 = RESULT_OK
                     reply.data = status(pkg!!)
+                }
+                MSG_SET_IDS, MSG_HELPER_KEY -> {
+                    if (NextposCallers.inCharge(verifiedInstalled()) != pkg) {
+                        reply.arg1 = RESULT_REFUSED
+                    } else if (msg.what == MSG_SET_IDS) {
+                        val storeId = msg.data?.getString("store_id")
+                        val stationId = msg.data?.getString("station_id")
+                        if (storeId.isNullOrBlank() || stationId.isNullOrBlank() ||
+                            storeId.length > 128 || stationId.length > 128) {
+                            reply.arg1 = RESULT_BAD_REQUEST
+                        } else {
+                            NextposHeartbeat.setIds(applicationContext, storeId, stationId)
+                            reply.arg1 = RESULT_OK
+                        }
+                    } else {
+                        reply.arg1 = RESULT_OK
+                        reply.data = Bundle().apply { putString("helper_key", NextposHeartbeat.helperKeyHex()) }
+                    }
                 }
                 else -> reply.arg1 = RESULT_UNKNOWN_CALL
             }

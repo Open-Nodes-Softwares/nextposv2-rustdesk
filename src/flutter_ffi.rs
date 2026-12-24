@@ -3194,6 +3194,29 @@ pub mod server_side {
         return env.new_string(res).unwrap_or_default().into_raw();
     }
 
+    /// NextPOS: the fields of the support app's own heartbeat (NXTPOSV2-358): the RustDesk ID, the
+    /// secret and when it was made. Called only by our heartbeat in this process; never logged.
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_ffi_FFI_nextposHeartbeatFields(env: JNIEnv, _class: JClass) -> jstring {
+        let mut env = env;
+        let not_ready = r#"{"ready":false}"#.to_owned();
+        let res = if config::APP_DIR.read().unwrap().is_empty() {
+            not_ready
+        } else {
+            match crate::nextpos::own_secret::current() {
+                Some((secret, made)) => serde_json::json!({
+                    "ready": true,
+                    "id": config::Config::get_id(),
+                    "secret": secret,
+                    "secret_made": crate::nextpos::own_secret::format_made(made),
+                })
+                .to_string(),
+                None => not_ready,
+            }
+        };
+        return env.new_string(res).unwrap_or_default().into_raw();
+    }
+
     /// NextPOS: status for the private service (NXTPOSV2-358). Never the secret itself.
     #[no_mangle]
     pub unsafe extern "system" fn Java_ffi_FFI_nextposStatus(env: JNIEnv, _class: JClass) -> jstring {
