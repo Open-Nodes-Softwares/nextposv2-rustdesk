@@ -148,8 +148,8 @@ fn apply_to(over: &mut HashMap<String, String>, settings: &[(&str, &str)]) {
 /// The app makes a random secret of 128 bits and gives RustDesk only that, so only
 /// RustDesk's salted hash is ever on disk. The plain secret is kept in memory, for the
 /// heartbeat to send (a later part); it's lost on a restart, so a restart always makes a
-/// new one. A new one is also made when every session has ended, and when the current one
-/// is 30 days old, but never while a session is running.
+/// new one. A new one is also made when support is switched on, when any session ends,
+/// and when the current one is 30 days old (checked every 5 minutes, never mid-session).
 pub mod own_secret {
     use std::sync::Mutex;
 
@@ -188,18 +188,26 @@ pub mod own_secret {
     }
 
     /// Make a new secret and hand it to RustDesk. The old one stops working at once.
+    /// The lock is held throughout, so two renewals at once can't leave RustDesk with one
+    /// secret and memory with another. On failure nothing is kept in memory, so the next
+    /// check (at most `CHECK_EVERY_SECS` later) tries again.
     pub fn renew() -> bool {
+        let mut current = CURRENT.lock().unwrap();
         let secret = new_secret();
         if !hbb_common::config::Config::set_permanent_password(&secret) {
-            hbb_common::log::error!("NextPOS: the new access secret was refused");
+            *current = None;
+            hbb_common::log::error!("NextPOS: the new access secret was refused; retrying soon");
             return false;
         }
-        *CURRENT.lock().unwrap() = Some((secret, now()));
+        *current = Some((secret, now()));
         hbb_common::log::info!("NextPOS: a new access secret was made");
         true
     }
 
-    /// Called when support starts and from time to time: makes one if it's due.
+    /// How often the app checks whether a new secret is due (or a failed one needs retrying).
+    pub const CHECK_EVERY_SECS: u64 = 5 * 60;
+
+    /// Makes one if it's due (none yet, a failed renewal, or 30 days old) and no session runs.
     pub fn ensure(session_running: bool) {
         let made = CURRENT.lock().unwrap().as_ref().map(|(_, m)| *m);
         if is_due(made, now(), session_running) {
@@ -207,9 +215,28 @@ pub mod own_secret {
         }
     }
 
-    /// Called when the last session has ended.
-    pub fn on_all_sessions_ended() {
+    /// Support was switched on: always a new secret, unless a session is running (then it
+    /// comes when that session ends).
+    pub fn on_switched_on(session_running: bool) {
+        if session_running {
+            ensure(true);
+        } else {
+            renew();
+        }
+    }
+
+    /// Called when any signed-in session has ended: the secret it used is replaced at once.
+    /// Other sessions still running keep going; they're already signed in.
+    pub fn on_session_ended() {
         renew();
+    }
+
+    /// Runs for the app's life: the 30-day replacement and retries after a failure.
+    pub fn start_checks(session_count: fn() -> usize) {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(CHECK_EVERY_SECS));
+            ensure(session_count() > 0);
+        });
     }
 
     /// When the current secret was made, for the heartbeat's `secret_made`.

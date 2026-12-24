@@ -7094,11 +7094,12 @@ mod raii {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             clear_relative_mouse_active(self.0);
             AUTHED_CONNS.lock().unwrap().retain(|c| c.conn_id != self.0);
-            // NextPOS: when the last session has ended, the Android support app makes a new
-            // access secret, so the one used can't be used again (NXTPOSV2-358).
+            // NextPOS: when a session ends, the Android support app makes a new access secret
+            // at once, so the one used can't be used again; other sessions keep going
+            // (NXTPOSV2-358).
             #[cfg(target_os = "android")]
-            if crate::nextpos::is_station() && AUTHED_CONNS.lock().unwrap().is_empty() {
-                std::thread::spawn(crate::nextpos::own_secret::on_all_sessions_ended);
+            if crate::nextpos::is_station() {
+                std::thread::spawn(crate::nextpos::own_secret::on_session_ended);
             }
             let remote_count = AUTHED_CONNS
                 .lock()
