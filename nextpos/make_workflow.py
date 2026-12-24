@@ -106,7 +106,8 @@ ENCRYPT_ANDROID = """
           for part in cloud-backup device-transfer; do
             body=$(sed -n "/<$part>/,/<\\/$part>/p" "$r")
             for d in root file database sharedpref external device_root device_file device_database device_sharedpref; do
-              grep -q "<exclude domain=\"$d\" path=\".\" />" <<< "$body" || { echo "$part doesn't exclude $d"; exit 1; }
+              # Each quote is matched by "." so the pattern needs no escaping in YAML or Python.
+              grep -qE "<exclude domain=.$d. path=.[.]. />" <<< "$body" || { echo "$part doesn't exclude $d"; exit 1; }
             done
           done
           echo "PASS: backup and device transfer are off"
