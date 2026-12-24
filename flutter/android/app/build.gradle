@@ -106,8 +106,12 @@ android {
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         // NextPOS: the apps allowed to call the private service, from nextpos/android-callers.txt (NXTPOSV2-358).
-        def callers = rootProject.file('../../nextpos/android-callers.txt').readLines()
-            .collect { it.replaceAll(/#.*/, '').trim() }.findAll { it }.join(';')
+        def callerLines = rootProject.file('../../nextpos/android-callers.txt').readLines()
+        // Bench builds only (servers = staging): extra test callers, never in production.
+        if (System.getenv('NEXTPOS_SERVERS') == 'staging') {
+            callerLines += rootProject.file('../../nextpos/android-callers-bench.txt').readLines()
+        }
+        def callers = callerLines.collect { it.replaceAll(/#.*/, '').trim() }.findAll { it }.join(';')
         buildConfigField "String", "NEXTPOS_CALLERS", "\"${callers}\""
     }
 

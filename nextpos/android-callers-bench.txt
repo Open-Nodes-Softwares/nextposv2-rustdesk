@@ -1,0 +1,3 @@
+# NextPOS: extra callers for bench builds only (a manual build with servers = staging, labelled
+# staging-test-only). Never read by a production build. Same format as android-callers.txt.
+# Used to try the private service and "Turn on remote support" from adb's shell on the T60 Pro.

@@ -91,6 +91,20 @@
             </intent-filter>
         </activity>
 
+        <!-- NextPOS: "Turn on remote support" from NextPOS's button. Open to start, but it checks
+             the app that opened it (NXTPOSV2-358). -->
+        <activity
+            android:name=".TurnOnSupportActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Transparent">
+            <intent-filter>
+                <action android:name="ca.nextpos.support.action.TURN_ON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".PermissionRequestTransparentActivity"
             android:excludeFromRecents="true"

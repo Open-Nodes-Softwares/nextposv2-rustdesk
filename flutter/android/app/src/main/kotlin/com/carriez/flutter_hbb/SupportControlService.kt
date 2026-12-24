@@ -2,8 +2,6 @@ package com.carriez.flutter_hbb
 
 import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -13,7 +11,6 @@ import android.os.Messenger
 import android.util.Log
 import ffi.FFI
 import org.json.JSONObject
-import java.security.MessageDigest
 
 /**
  * NextPOS: the support app's private service, for the NextPOS apps only (NXTPOSV2-358).
@@ -34,9 +31,7 @@ class SupportControlService : Service() {
         const val RESULT_REFUSED = 1
         const val RESULT_UNKNOWN_CALL = 2
 
-        private val ALLOWED: Map<String, Set<String>> by lazy {
-            NextposCallers.parse(BuildConfig.NEXTPOS_CALLERS)
-        }
+        private val ALLOWED get() = NextposCallers.builtIn
     }
 
     private lateinit var messenger: Messenger
@@ -58,18 +53,7 @@ class SupportControlService : Service() {
         return packageManager.getPackagesForUid(uid)?.singleOrNull()
     }
 
-    /** SHA-256 of each certificate `pkg` is signed with now; empty when it can't be read. */
-    private fun certsOf(pkg: String): List<String> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
-        return try {
-            val info = packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
-            val signers = info.signingInfo?.apkContentsSigners ?: return emptyList()
-            val sha = MessageDigest.getInstance("SHA-256")
-            signers.map { s -> sha.digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }
-        } catch (e: PackageManager.NameNotFoundException) {
-            emptyList()
-        }
-    }
+    private fun certsOf(pkg: String): List<String> = NextposCallers.certsOf(packageManager, pkg)
 
     private fun verifiedInstalled(): Set<String> =
         ALLOWED.keys.filter { NextposCallers.isAllowed(ALLOWED, it, certsOf(it)) }.toSet()

@@ -1,5 +1,9 @@
 package com.carriez.flutter_hbb
 
+import android.content.pm.PackageManager
+import android.os.Build
+import java.security.MessageDigest
+
 /**
  * NextPOS: who may call the support app's private service (NXTPOSV2-358).
  *
@@ -11,6 +15,34 @@ object NextposCallers {
     const val NEXTPOS_PACKAGE = "ca.nextpos.pos"
 
     private val HEX64 = Regex("^[0-9a-f]{64}$")
+
+    /** The list built into this app. */
+    val builtIn: Map<String, Set<String>> by lazy { parse(BuildConfig.NEXTPOS_CALLERS) }
+
+    /** SHA-256 of each certificate `pkg` is signed with now; empty when it can't be read. */
+    fun certsOf(pm: PackageManager, pkg: String): List<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
+        return try {
+            val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signers = info.signingInfo?.apkContentsSigners ?: return emptyList()
+            signers.map { s ->
+                MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+            }
+        } catch (e: PackageManager.NameNotFoundException) {
+            emptyList()
+        }
+    }
+
+    /** The package of `uid`, as the system knows it; null for unknown or shared uids. */
+    fun packageOf(pm: PackageManager, uid: Int): String? =
+        if (uid < 0) null else pm.getPackagesForUid(uid)?.singleOrNull()
+
+    /** True when the app running as `uid` is listed and signed with its listed certificate. */
+    fun isAllowedUid(pm: PackageManager, uid: Int): Boolean {
+        val pkg = packageOf(pm, uid) ?: return false
+        return isAllowed(builtIn, pkg, certsOf(pm, pkg))
+    }
 
     /** Reads "package=sha256" lines; `#` starts a comment; anything malformed is dropped. */
     fun parse(text: String): Map<String, Set<String>> {
