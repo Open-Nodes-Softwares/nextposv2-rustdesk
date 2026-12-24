@@ -52,10 +52,11 @@ pub const LOCKED_OPTIONS: &[(&str, &str)] = &[
     ("allow-remote-config-modification", "N"),
 ];
 
-/// Windows stations: sessions open only with the access secret NextPOS sets, and
-/// nobody at the till is asked to accept (the same as the station kit). Not on
-/// Android yet: nothing sets the secret there until NextPOS has a way to.
-#[cfg(windows)]
+/// Stations: sessions open only with the access secret, and nobody at the station is
+/// asked to accept. On Windows NextPOS sets the secret (the same as the station kit);
+/// on Android the support app makes its own (`own_secret` below, NXTPOSV2-358). No
+/// one-time password is ever shown.
+#[cfg(any(windows, target_os = "android"))]
 pub const SECRET_ONLY_OPTIONS: &[(&str, &str)] = &[
     ("verification-method", "use-permanent-password"),
     ("approve-mode", "password"),
@@ -128,7 +129,7 @@ pub fn apply_build_settings() {
     let mut over = config::OVERWRITE_SETTINGS.write().unwrap();
     apply_to(&mut over, &settings);
     apply_to(&mut over, LOCKED_OPTIONS);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     apply_to(&mut over, SECRET_ONLY_OPTIONS);
     drop(over);
     apply_to(&mut config::OVERWRITE_LOCAL_SETTINGS.write().unwrap(), LOCKED_LOCAL_OPTIONS);
@@ -139,6 +140,81 @@ pub fn apply_build_settings() {
 fn apply_to(over: &mut HashMap<String, String>, settings: &[(&str, &str)]) {
     for (k, v) in settings {
         over.insert((*k).to_owned(), (*v).to_owned());
+    }
+}
+
+/// The Android support app's own access secret (NXTPOSV2-358, the draft section 8 text).
+///
+/// The app makes a random secret of 128 bits and gives RustDesk only that, so only
+/// RustDesk's salted hash is ever on disk. The plain secret is kept in memory, for the
+/// heartbeat to send (a later part); it's lost on a restart, so a restart always makes a
+/// new one. A new one is also made when every session has ended, and when the current one
+/// is 30 days old, but never while a session is running.
+pub mod own_secret {
+    use std::sync::Mutex;
+
+    /// At least 128 bits, as the contract asks: 16 random bytes, written as 32 hex digits.
+    pub const SECRET_BYTES: usize = 16;
+    /// The longest a secret may stay in use.
+    pub const MAX_AGE_SECS: u64 = 30 * 24 * 60 * 60;
+
+    /// The plain secret and when it was made (Unix seconds). Memory only.
+    static CURRENT: Mutex<Option<(String, u64)>> = Mutex::new(None);
+
+    pub fn new_secret() -> String {
+        use hbb_common::rand::RngCore;
+        let mut bytes = [0u8; SECRET_BYTES];
+        hbb_common::rand::rngs::OsRng.fill_bytes(&mut bytes);
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// A new secret is due when there is none in memory, or it's 30 days old, and no
+    /// session is running.
+    pub fn is_due(current_made: Option<u64>, now: u64, session_running: bool) -> bool {
+        if session_running {
+            return false;
+        }
+        match current_made {
+            None => true,
+            Some(made) => now.saturating_sub(made) >= MAX_AGE_SECS,
+        }
+    }
+
+    fn now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+
+    /// Make a new secret and hand it to RustDesk. The old one stops working at once.
+    pub fn renew() -> bool {
+        let secret = new_secret();
+        if !hbb_common::config::Config::set_permanent_password(&secret) {
+            hbb_common::log::error!("NextPOS: the new access secret was refused");
+            return false;
+        }
+        *CURRENT.lock().unwrap() = Some((secret, now()));
+        hbb_common::log::info!("NextPOS: a new access secret was made");
+        true
+    }
+
+    /// Called when support starts and from time to time: makes one if it's due.
+    pub fn ensure(session_running: bool) {
+        let made = CURRENT.lock().unwrap().as_ref().map(|(_, m)| *m);
+        if is_due(made, now(), session_running) {
+            renew();
+        }
+    }
+
+    /// Called when the last session has ended.
+    pub fn on_all_sessions_ended() {
+        renew();
+    }
+
+    /// When the current secret was made, for the heartbeat's `secret_made`.
+    pub fn made() -> Option<u64> {
+        CURRENT.lock().unwrap().as_ref().map(|(_, m)| *m)
     }
 }
 
@@ -186,7 +262,7 @@ mod tests {
             assert!(!config::option2bool(k, v), "{k} would still be on");
         }
         assert!(HARD_OPTIONS.contains(&("conn-type", "incoming")));
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "android"))]
         assert!(SECRET_ONLY_OPTIONS.contains(&("verification-method", "use-permanent-password")));
         assert!(BUILTIN_OPTIONS
             .contains(&("allow-command-line-settings-when-settings-disabled", "Y")));
@@ -197,6 +273,31 @@ mod tests {
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("enable-ipv6-punch", "N")));
         assert!(LOCKED_LOCAL_OPTIONS.contains(&("enable-webrtc", "N")));
         assert!(LOCKED_OPTIONS.contains(&("enable-lan-discovery", "N")));
+    }
+
+    #[test]
+    fn own_secrets_are_128_bits_and_new_each_time() {
+        let a = own_secret::new_secret();
+        let b = own_secret::new_secret();
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn own_secret_is_replaced_when_due_but_never_during_a_session() {
+        let day = 24 * 60 * 60;
+        // None yet (first start, or after a restart): due.
+        assert!(own_secret::is_due(None, 1_000, false));
+        // Fresh: not due; 29 days: not due; 30 days: due.
+        assert!(!own_secret::is_due(Some(1_000), 1_000, false));
+        assert!(!own_secret::is_due(Some(0), 29 * day, false));
+        assert!(own_secret::is_due(Some(0), 30 * day, false));
+        // Never while a session is running, however old.
+        assert!(!own_secret::is_due(None, 1_000, true));
+        assert!(!own_secret::is_due(Some(0), 90 * day, true));
+        // A clock that went back doesn't make it due.
+        assert!(!own_secret::is_due(Some(5_000), 1_000, false));
     }
 
     #[test]

@@ -2210,6 +2210,10 @@ pub fn main_start_service() {
     #[cfg(target_os = "android")]
     {
         config::Config::set_option("stop-service".into(), "".into());
+        // NextPOS: a new access secret if the current one is due (NXTPOSV2-358).
+        if crate::nextpos::is_station() {
+            crate::nextpos::own_secret::ensure(crate::server::authed_session_count() > 0);
+        }
         crate::rendezvous_mediator::reset_needs_deploy_notification();
         crate::rendezvous_mediator::RendezvousMediator::restart();
     }
@@ -3102,6 +3106,12 @@ pub mod server_side {
                 crate::read_custom_client(&custom_client_config);
             }
         }
+        // NextPOS: a new access secret on every start, so a restart always makes one
+        // (NXTPOSV2-358). Nothing is connected yet.
+        crate::nextpos::apply_build_settings();
+        if crate::nextpos::is_station() {
+            crate::nextpos::own_secret::ensure(false);
+        }
         std::thread::spawn(move || start_server(true));
     }
 
@@ -3109,6 +3119,10 @@ pub mod server_side {
     pub unsafe extern "system" fn Java_ffi_FFI_startService(_env: JNIEnv, _class: JClass) {
         log::debug!("startService from jvm");
         config::Config::set_option("stop-service".into(), "".into());
+        // NextPOS: a new access secret if the current one is due (NXTPOSV2-358).
+        if crate::nextpos::is_station() {
+            crate::nextpos::own_secret::ensure(crate::server::authed_session_count() > 0);
+        }
         crate::rendezvous_mediator::reset_needs_deploy_notification();
         crate::rendezvous_mediator::RendezvousMediator::restart();
     }
