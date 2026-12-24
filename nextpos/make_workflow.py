@@ -78,6 +78,19 @@ UNZIP_WINDOWS = """      - name: NextPOS - unzip for the Flutter install
 """
 
 ENCRYPT_ANDROID = """
+      - name: NextPOS - unit tests for the Android support app
+        shell: bash
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+        run: |
+          # Who may call the private service, and which app is in charge (NXTPOSV2-358).
+          export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
+          cd flutter/android
+          test -x ./gradlew || { echo "no gradlew after the Flutter build"; exit 1; }
+          ./gradlew :app:testReleaseUnitTest --console=plain
+          ls app/build/test-results/testReleaseUnitTest/TEST-*NextposCallersTest.xml
+          echo "PASS: Android support app unit tests"
+
       - name: NextPOS - check the package name
         shell: bash
         run: |

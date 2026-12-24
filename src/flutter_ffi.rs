@@ -3194,6 +3194,19 @@ pub mod server_side {
         return env.new_string(res).unwrap_or_default().into_raw();
     }
 
+    /// NextPOS: status for the private service (NXTPOSV2-358). Never the secret itself.
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_ffi_FFI_nextposStatus(env: JNIEnv, _class: JClass) -> jstring {
+        let mut env = env;
+        let res = serde_json::json!({
+            "rustdesk_id": config::Config::get_id(),
+            "sessions": crate::server::authed_session_count(),
+            "secret_set": crate::nextpos::own_secret::made().is_some(),
+        })
+        .to_string();
+        return env.new_string(res).unwrap_or_default().into_raw();
+    }
+
     #[no_mangle]
     pub unsafe extern "system" fn Java_ffi_FFI_isServiceClipboardEnabled(
         env: JNIEnv,

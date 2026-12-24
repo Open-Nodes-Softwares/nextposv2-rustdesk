@@ -26,6 +26,14 @@
         </intent>
     </queries>
 
+    <!-- NextPOS: to see which NextPOS app is installed, for the app in charge (NXTPOSV2-358). -->
+    <queries>
+        <package android:name="ca.nextpos.pos" />
+        <package android:name="ca.nextpos.kds" />
+        <package android:name="ca.nextpos.kiosk" />
+        <package android:name="ca.nextpos.orderdisplay" />
+    </queries>
+
     <application
         android:name=".MainApplication"
         android:icon="@mipmap/ic_launcher"
@@ -97,6 +105,13 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="@string/foreground_service_special_use_subtype" />
         </service>
+
+        <!-- NextPOS: the private service for the NextPOS apps only. Open to bind, but every call
+             checks the caller's package and signing certificate (NXTPOSV2-358). -->
+        <service
+            android:name=".SupportControlService"
+            android:enabled="true"
+            android:exported="true" />
 
         <service
             android:name=".FloatingWindowService"

@@ -86,6 +86,7 @@ android {
     compileSdkVersion 36
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
+        test.java.srcDirs += 'src/test/kotlin'
 
         main.proto.srcDirs += '../../../libs/base/protos'
         main.proto.includes += "message.proto"
@@ -104,6 +105,14 @@ android {
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
+        // NextPOS: the apps allowed to call the private service, from nextpos/android-callers.txt (NXTPOSV2-358).
+        def callers = rootProject.file('../../nextpos/android-callers.txt').readLines()
+            .collect { it.replaceAll(/#.*/, '').trim() }.findAll { it }.join(';')
+        buildConfigField "String", "NEXTPOS_CALLERS", "\"${callers}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     signingConfigs {
@@ -137,4 +146,5 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib") { version { strictly("1.9.10") } }
     implementation 'com.caverock:androidsvg-aar:1.4'
     implementation "rustls:rustls-platform-verifier:0.1.1"
+    testImplementation 'junit:junit:4.13.2'
 }
