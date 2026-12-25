@@ -385,6 +385,40 @@ mod tests {
         assert_eq!(over["other-option"], "kept");
     }
 
+    /// Contract section 8: file transfer, the clipboard and direct access are off on a station.
+    /// Named here, not read from LOCKED_OPTIONS, so a line deleted there fails this test
+    /// (NXTPOSV2RS-76, from Research's list on NXTPOSV2-540).
+    const CONTRACT_OFF: &[&str] = &[
+        "enable-file-transfer",
+        "enable-file-copy-paste",
+        "enable-clipboard",
+        "direct-server",
+        "enable-tunnel",
+        "enable-terminal",
+        "enable-remote-restart",
+        "enable-lan-discovery",
+        "allow-remote-config-modification",
+    ];
+
+    #[test]
+    fn the_contracts_switched_off_features_are_locked_and_in_force() {
+        for k in CONTRACT_OFF {
+            assert!(LOCKED_OPTIONS.contains(&(*k, "N")), "{k} is not locked off");
+        }
+        // Applied the way apply_build_settings applies them, to a map of this test's own: changing
+        // RustDesk's shared settings here would switch features off under other tests running alongside.
+        let mut over = HashMap::new();
+        over.insert("enable-file-transfer".to_owned(), "Y".to_owned()); // a setting someone turned on
+        apply_to(&mut over, LOCKED_OPTIONS);
+        for k in CONTRACT_OFF {
+            let v = over.get(*k).map(String::as_str);
+            assert_eq!(v, Some("N"), "{k} is not in force");
+            assert!(!config::option2bool(k, v.unwrap()), "{k} still reads as on");
+        }
+        // Nothing listens for direct connections either.
+        assert!(HARD_OPTIONS.contains(&("disable-tcp-listen", "Y")));
+    }
+
     #[test]
     fn station_features_are_switched_off() {
         for (k, v) in LOCKED_OPTIONS {
