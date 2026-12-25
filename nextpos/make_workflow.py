@@ -119,6 +119,24 @@ ENCRYPT_ANDROID = """
           test -n "$NEXTPOS_ARTIFACT_PASSWORD" || { echo "NEXTPOS_ARTIFACT_PASSWORD is not set"; exit 1; }
           mkdir -p nextpos-out
           cp signed-apk/*.apk nextpos-out/
+          # The production app also goes out unsigned, for the owner to sign with NextPOS's release key (NXTPOSV2RS-14).
+          if [ "$NEXTPOS_SERVERS" != staging ]; then
+            export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            for apk in signed-apk/*.apk; do
+              u="nextpos-out/$(basename "$apk" .apk)-unsigned.apk"
+              python3 nextpos/unsigned_apk.py "$apk" unaligned.apk
+              "$BT/zipalign" -P 16 -f 4 unaligned.apk "$u" && rm unaligned.apk
+              "$BT/zipalign" -c -P 16 4 "$u"
+              ! "$BT/apksigner" verify "$u" >/dev/null 2>&1 || { echo "$u still verifies as signed"; exit 1; }
+              # Signed v2 and v3 only, as the owner's command does, it must pass Android's plain check (the owner's PASS).
+              keytool -genkeypair -keystore throwaway.jks -storepass throwaway -keypass throwaway -alias t -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway >/dev/null 2>&1
+              "$BT/apksigner" sign --ks throwaway.jks --ks-pass pass:throwaway --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out trial.apk "$u"
+              "$BT/apksigner" verify --verbose trial.apk | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+              rm -f trial.apk trial.apk.idsig throwaway.jks
+              echo "PASS: $u is unsigned, aligned, and signs with v2 and v3 alone"
+            done
+          fi
           (cd nextpos-out && sha256sum * > SHA256SUMS && tar -cf ../nextpos-android.tar *)
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in nextpos-android.tar -out nextpos-android.tar.enc -pass env:NEXTPOS_ARTIFACT_PASSWORD
           cat nextpos-out/SHA256SUMS

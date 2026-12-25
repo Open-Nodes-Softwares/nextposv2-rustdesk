@@ -101,7 +101,7 @@ android {
     defaultConfig {
         // NextPOS: permanent package name (owner, 2026-12-21, NXTPOSV2RS-57). Never stock RustDesk's, so it never updates or clashes with a stock install.
         applicationId "ca.nextpos.support"
-        minSdkVersion 22
+        minSdkVersion 24  // NextPOS: Android 7, as NextPOS itself; a v2/v3 signature alone is valid from 7 on (NXTPOSV2RS-14)
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
