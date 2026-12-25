@@ -84,7 +84,7 @@ class TurnOnSupportActivity : Activity() {
             Log.i(TAG, "staff allowed screen sharing")
             // Started from onResume, which comes next: only then is this screen surely in the foreground. From here,
             // Android at times refused to start the service and the app crashed (NXTPOSV2RS-83, seen on the T60 Pro).
-            allowed = data
+            staffPermission = data
             return
         }
         Log.i(TAG, "staff said no to screen sharing")   // TurnOnSteps.answer said RESULT_STAFF_SAID_NO
@@ -93,12 +93,12 @@ class TurnOnSupportActivity : Activity() {
     }
 
     /** Staff's Allow, waiting for onResume to start screen sharing with it. */
-    private var allowed: Intent? = null
+    private var staffPermission: Intent? = null
 
     override fun onResume() {
         super.onResume()
-        val data = allowed ?: return
-        allowed = null
+        val data = staffPermission ?: return
+        staffPermission = null
         val start = Intent(this, MainService::class.java).apply {
             action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
             putExtra(EXT_MEDIA_PROJECTION_RES_INTENT, data)
