@@ -71,6 +71,16 @@ object NextposCallers {
      * The app in charge, from the listed apps installed with the right certificate: NextPOS if
      * it's there, otherwise the one screen app. None when two screen apps are there.
      */
+    /**
+     * May this opener turn support on? It must be listed with its own certificates, and be the
+     * app in charge among the listed apps whose certificates check out on this device.
+     */
+    fun mayTurnOn(allowed: Map<String, Set<String>>, opener: String?, certsOf: (String) -> List<String>): Boolean {
+        if (opener == null || !isAllowed(allowed, opener, certsOf(opener))) return false
+        val verified = allowed.keys.filter { isAllowed(allowed, it, certsOf(it)) }.toSet()
+        return inCharge(verified) == opener
+    }
+
     fun inCharge(verifiedInstalled: Set<String>): String? {
         if (NEXTPOS_PACKAGE in verifiedInstalled) return NEXTPOS_PACKAGE
         return verifiedInstalled.singleOrNull()

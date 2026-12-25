@@ -29,13 +29,8 @@ class TurnOnSupportActivity : Activity() {
         // package when opened with startActivityForResult. Neither can be set by the opener.
         val uid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) launchedFromUid else -1
         val opener = NextposCallers.packageOf(packageManager, uid) ?: callingPackage
-        val listed = NextposCallers.builtIn
-        val allowed = opener != null &&
-            NextposCallers.isAllowed(listed, opener, NextposCallers.certsOf(packageManager, opener)) &&
-            // Only the app in charge switches support on (contract section 8, v0.117).
-            NextposCallers.inCharge(
-                listed.keys.filter { NextposCallers.isAllowed(listed, it, NextposCallers.certsOf(packageManager, it)) }.toSet()
-            ) == opener
+        // Only the app in charge switches support on (contract section 8, v0.117).
+        val allowed = NextposCallers.mayTurnOn(NextposCallers.builtIn, opener) { NextposCallers.certsOf(packageManager, it) }
         if (intent?.action != ACTION_TURN_ON || !allowed) {
             Log.w(TAG, "refused: opened by ${opener ?: "an unknown app"}")
             setResult(RESULT_REFUSED)

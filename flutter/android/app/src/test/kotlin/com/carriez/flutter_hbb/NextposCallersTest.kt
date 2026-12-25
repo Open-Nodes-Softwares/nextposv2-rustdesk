@@ -52,4 +52,22 @@ class NextposCallersTest {
         assertNull(NextposCallers.inCharge(setOf("ca.nextpos.kds", "ca.nextpos.kiosk")))
         assertNull(NextposCallers.inCharge(emptySet()))
     }
+
+    @Test
+    fun onlyTheAppInChargeMayTurnSupportOn() {
+        // Both NextPOS and the kitchen screen installed with their own certificates: NextPOS only.
+        val both = mapOf("ca.nextpos.pos" to listOf(pos), "ca.nextpos.kds" to listOf(kds))
+        val certs = { p: String -> both[p] ?: emptyList() }
+        assertTrue(NextposCallers.mayTurnOn(list, "ca.nextpos.pos", certs))
+        assertFalse(NextposCallers.mayTurnOn(list, "ca.nextpos.kds", certs))
+        // The kitchen screen alone on the device: it's in charge.
+        assertTrue(NextposCallers.mayTurnOn(list, "ca.nextpos.kds") { p -> if (p == "ca.nextpos.kds") listOf(kds) else emptyList() })
+        // NextPOS installed but signed by someone else doesn't count, and doesn't get in.
+        val fake = { p: String -> if (p == "ca.nextpos.pos") listOf(other) else if (p == "ca.nextpos.kds") listOf(kds) else emptyList() }
+        assertFalse(NextposCallers.mayTurnOn(list, "ca.nextpos.pos", fake))
+        assertTrue(NextposCallers.mayTurnOn(list, "ca.nextpos.kds", fake))
+        // Nobody known, or an empty list.
+        assertFalse(NextposCallers.mayTurnOn(list, null, certs))
+        assertFalse(NextposCallers.mayTurnOn(emptyMap(), "ca.nextpos.pos", certs))
+    }
 }
