@@ -281,21 +281,43 @@ pub mod switch {
 
     const KEY: &str = "nextpos-switched-off";
 
+    /// Held while the switch changes and while RustDesk's own start checks it, so a start can't
+    /// slip between the two and leave the station registered while it reads off.
+    pub static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     pub fn is_off() -> bool {
         Config::get_option(KEY) == "Y"
     }
 
-    /// Off: no new sessions (RustDesk's own stopped state), and every running session ends now.
+    /// Off: no new sessions (RustDesk's own stopped state), every running session ends now, and a
+    /// new secret, so one known before can't sign in later. Sign-in also checks the switch.
     /// On: only the flag clears; starting is RustDesk's own start, which also makes a new secret.
-    pub fn set_off(off: bool) {
+    /// The caller holds [LOCK].
+    pub fn set_off_locked(off: bool) {
         if off {
             Config::set_option(KEY.into(), "Y".into());
             Config::set_option("stop-service".into(), "Y".into());
             crate::ui_cm_interface::close_all();
+            super::own_secret::renew();
             crate::rendezvous_mediator::RendezvousMediator::restart();
         } else {
             Config::set_option(KEY.into(), "".into());
         }
+    }
+
+    /// RustDesk's own start (its "start service"), refused while off. The caller holds [LOCK].
+    pub fn start_service_locked() {
+        if super::is_station() && is_off() {
+            hbb_common::log::warn!("NextPOS: support is switched off by the store; not starting");
+            return;
+        }
+        Config::set_option("stop-service".into(), "".into());
+        // Support switched on: a new access secret.
+        if super::is_station() {
+            super::own_secret::on_switched_on(crate::server::authed_session_count() > 0);
+        }
+        crate::rendezvous_mediator::reset_needs_deploy_notification();
+        crate::rendezvous_mediator::RendezvousMediator::restart();
     }
 }
 

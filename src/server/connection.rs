@@ -1857,6 +1857,13 @@ impl Connection {
         if self.authorized {
             return true;
         }
+        // NextPOS: nobody signs in while the store has support switched off, even with a
+        // connection opened before it was (NXTPOSV2-358).
+        #[cfg(target_os = "android")]
+        if crate::nextpos::is_station() && crate::nextpos::switch::is_off() {
+            self.send_login_error("Remote support is switched off at this station").await;
+            return false;
+        }
         if self.require_2fa.is_some() && !self.is_recent_session(true) && !self.from_switch {
             self.require_2fa.as_ref().map(|totp| {
                 let bot = crate::auth_2fa::TelegramBot::get();

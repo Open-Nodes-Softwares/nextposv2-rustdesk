@@ -23,10 +23,12 @@ object NextposSwitch {
     /** From the app in charge. Off ends every session at once and stops screen sharing. */
     fun set(ctx: Context, on: Boolean) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PREF_OFF, !on).commit()
-        // False when the server hasn't started yet; MainService applies the switch when it does.
-        FFI.nextposSwitch(on)
-        if (!on) {
-            Handler(Looper.getMainLooper()).post { MainService.running?.destroy() }
+        // False when the server hasn't started yet (it doesn't while off): switching on starts it,
+        // and it follows the stored switch when it does.
+        val applied = FFI.nextposSwitch(on)
+        Handler(Looper.getMainLooper()).post {
+            if (!on) MainService.running?.destroy()
+            else if (!applied) MainService.running?.startSupportServer()
         }
     }
 

@@ -251,19 +251,30 @@ class MainService : Service() {
         updateScreenInfo(resources.configuration.orientation)
         initNotification()
 
+        running = this
+        // NextPOS: while the store has support switched off, the support server doesn't start at
+        // all; switching on starts it (NXTPOSV2-358).
+        if (!NextposSwitch.isOff(this)) startSupportServer()
+
+        createForegroundNotification()
+    }
+
+    private var serverStarted = false
+
+    /** Starts the support server once per process: RustDesk's own start, then NextPOS's parts. */
+    fun startSupportServer() {
+        if (serverStarted) return
+        serverStarted = true
         // keep the config dir same with flutter
         val prefs = applicationContext.getSharedPreferences(KEY_SHARED_PREFERENCES, FlutterActivity.MODE_PRIVATE)
         val configPath = prefs.getString(KEY_APP_DIR_CONFIG_PATH, "") ?: ""
         val homePath = applicationContext.getExternalFilesDir(null)?.absolutePath
             ?: applicationContext.filesDir.absolutePath
         FFI.startServer(configPath, homePath, "")
-        // NextPOS: the store's switch, as stored, before anything can start (NXTPOSV2-358).
+        // NextPOS: the store's switch, as stored, in case it changed while the server wasn't running.
         NextposSwitch.applyAtStart(this)
-        running = this
         // NextPOS: the support app's own heartbeat to the portal (NXTPOSV2-358).
         NextposHeartbeat.start(this)
-
-        createForegroundNotification()
     }
 
     override fun onDestroy() {
@@ -362,6 +373,7 @@ class MainService : Service() {
                 Log.w(logTag, "NextPOS: support is switched off by the store; not starting")
                 return START_NOT_STICKY
             }
+            startSupportServer()
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
                 FFI.startService()
             }

@@ -2209,18 +2209,8 @@ pub fn main_stop_service() {
 pub fn main_start_service() {
     #[cfg(target_os = "android")]
     {
-        // NextPOS: the store has support switched off; only the app in charge switches it on.
-        if crate::nextpos::is_station() && crate::nextpos::switch::is_off() {
-            log::warn!("NextPOS: support is switched off by the store; not starting");
-            return;
-        }
-        config::Config::set_option("stop-service".into(), "".into());
-        // NextPOS: support switched on: a new access secret (NXTPOSV2-358).
-        if crate::nextpos::is_station() {
-            crate::nextpos::own_secret::on_switched_on(crate::server::authed_session_count() > 0);
-        }
-        crate::rendezvous_mediator::reset_needs_deploy_notification();
-        crate::rendezvous_mediator::RendezvousMediator::restart();
+        let _switch = crate::nextpos::switch::LOCK.lock().unwrap();
+        crate::nextpos::switch::start_service_locked();
     }
 }
 
@@ -3124,6 +3114,7 @@ pub mod server_side {
     #[no_mangle]
     pub unsafe extern "system" fn Java_ffi_FFI_startService(_env: JNIEnv, _class: JClass) {
         log::debug!("startService from jvm");
+        let _switch = crate::nextpos::switch::LOCK.lock().unwrap();
         if crate::nextpos::is_station() && crate::nextpos::switch::is_off() {
             log::warn!("NextPOS: support is switched off by the store; not starting");
             return;
@@ -3261,11 +3252,12 @@ pub mod server_side {
         if config::APP_DIR.read().unwrap().is_empty() {
             return jboolean::from(false);
         }
+        let _switch = crate::nextpos::switch::LOCK.lock().unwrap();
         if on != 0 {
-            crate::nextpos::switch::set_off(false);
-            crate::flutter_ffi::main_start_service();
+            crate::nextpos::switch::set_off_locked(false);
+            crate::nextpos::switch::start_service_locked();
         } else {
-            crate::nextpos::switch::set_off(true);
+            crate::nextpos::switch::set_off_locked(true);
         }
         jboolean::from(true)
     }
