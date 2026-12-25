@@ -196,17 +196,18 @@ mod tests {
         for k in CONTRACT_OFF {
             assert!(LOCKED_OPTIONS.contains(&(*k, "N")), "{k} is not locked off");
         }
-        apply_build_settings();
-        let over = config::OVERWRITE_SETTINGS.read().unwrap();
+        // Applied the way apply_build_settings applies them, to a map of this test's own: changing
+        // RustDesk's shared settings here would switch features off under other tests running alongside.
+        let mut over = HashMap::new();
+        over.insert("enable-file-transfer".to_owned(), "Y".to_owned()); // a setting someone turned on
+        apply_to(&mut over, LOCKED_OPTIONS);
         for k in CONTRACT_OFF {
-            assert_eq!(over.get(*k).map(String::as_str), Some("N"), "{k} is not in force");
-        }
-        drop(over);
-        for k in CONTRACT_OFF {
-            assert!(!config::option2bool(k, &config::Config::get_option(k)), "{k} still reads as on");
+            let v = over.get(*k).map(String::as_str);
+            assert_eq!(v, Some("N"), "{k} is not in force");
+            assert!(!config::option2bool(k, v.unwrap()), "{k} still reads as on");
         }
         // Nothing listens for direct connections either.
-        assert_eq!(config::HARD_SETTINGS.read().unwrap().get("disable-tcp-listen").map(String::as_str), Some("Y"));
+        assert!(HARD_OPTIONS.contains(&("disable-tcp-listen", "Y")));
     }
 
     #[test]
