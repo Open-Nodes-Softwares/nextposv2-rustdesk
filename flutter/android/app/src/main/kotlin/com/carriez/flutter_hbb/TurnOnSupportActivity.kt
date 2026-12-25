@@ -12,8 +12,8 @@ import android.util.Log
  * After a restart, screen sharing needs one tap from staff. NextPOS's button opens this with
  * an explicit intent (action [ACTION_TURN_ON]); it checks the app that opened it is a listed
  * NextPOS app signed with its listed certificate, then shows Android's screen-sharing prompt.
- * Staff tap Allow and support is ready. Anything else that opens it is refused and nothing
- * happens. It has no screen of its own.
+ * Staff tap Allow and support is ready. Only the app in charge may open it; anything else
+ * is refused and nothing happens. It has no screen of its own.
  */
 class TurnOnSupportActivity : Activity() {
     companion object {
@@ -29,8 +29,13 @@ class TurnOnSupportActivity : Activity() {
         // package when opened with startActivityForResult. Neither can be set by the opener.
         val uid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) launchedFromUid else -1
         val opener = NextposCallers.packageOf(packageManager, uid) ?: callingPackage
+        val listed = NextposCallers.builtIn
         val allowed = opener != null &&
-            NextposCallers.isAllowed(NextposCallers.builtIn, opener, NextposCallers.certsOf(packageManager, opener))
+            NextposCallers.isAllowed(listed, opener, NextposCallers.certsOf(packageManager, opener)) &&
+            // Only the app in charge switches support on (contract section 8, v0.117).
+            NextposCallers.inCharge(
+                listed.keys.filter { NextposCallers.isAllowed(listed, it, NextposCallers.certsOf(packageManager, it)) }.toSet()
+            ) == opener
         if (intent?.action != ACTION_TURN_ON || !allowed) {
             Log.w(TAG, "refused: opened by ${opener ?: "an unknown app"}")
             setResult(RESULT_REFUSED)
