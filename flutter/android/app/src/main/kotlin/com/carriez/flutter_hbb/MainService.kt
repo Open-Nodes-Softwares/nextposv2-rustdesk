@@ -267,7 +267,10 @@ class MainService : Service() {
         serverStarted = true
         // keep the config dir same with flutter
         val prefs = applicationContext.getSharedPreferences(KEY_SHARED_PREFERENCES, FlutterActivity.MODE_PRIVATE)
-        val configPath = prefs.getString(KEY_APP_DIR_CONFIG_PATH, "") ?: ""
+        // NextPOS: the folder even when RustDesk's own screen has never been opened (NXTPOSV2RS-82).
+        val saved = prefs.getString(KEY_APP_DIR_CONFIG_PATH, "")
+        val configPath = NextposAppDir.resolve(saved) { io.flutter.util.PathUtils.getDataDirectory(applicationContext) }
+        if (configPath != saved) prefs.edit().putString(KEY_APP_DIR_CONFIG_PATH, configPath).apply()
         val homePath = applicationContext.getExternalFilesDir(null)?.absolutePath
             ?: applicationContext.filesDir.absolutePath
         FFI.startServer(configPath, homePath, "")
