@@ -82,16 +82,35 @@ class TurnOnSupportActivity : Activity() {
         asking = false
         if (TurnOnSteps.answer(resultCode, data != null) == RESULT_OK) {
             Log.i(TAG, "staff allowed screen sharing")
-            val start = Intent(this, MainService::class.java).apply {
-                action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
-                putExtra(EXT_MEDIA_PROJECTION_RES_INTENT, data)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start) else startService(start)
-            setResult(RESULT_OK)
-        } else {   // TurnOnSteps.answer said RESULT_STAFF_SAID_NO
-            Log.i(TAG, "staff said no to screen sharing")
-            setResult(RESULT_STAFF_SAID_NO)
+            // Started from onResume, which comes next: only then is this screen surely in the foreground. From here,
+            // Android at times refused to start the service and the app crashed (NXTPOSV2RS-83, seen on the T60 Pro).
+            allowed = data
+            return
         }
+        Log.i(TAG, "staff said no to screen sharing")   // TurnOnSteps.answer said RESULT_STAFF_SAID_NO
+        setResult(RESULT_STAFF_SAID_NO)
+        finish()
+    }
+
+    /** Staff's Allow, waiting for onResume to start screen sharing with it. */
+    private var allowed: Intent? = null
+
+    override fun onResume() {
+        super.onResume()
+        val data = allowed ?: return
+        allowed = null
+        val start = Intent(this, MainService::class.java).apply {
+            action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
+            putExtra(EXT_MEDIA_PROJECTION_RES_INTENT, data)
+        }
+        val started = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start) else startService(start)
+            true
+        } catch (e: IllegalStateException) {   // Android 12+ ForegroundServiceStartNotAllowedException
+            Log.w(TAG, "Android didn't let screen sharing start: $e")
+            false
+        }
+        setResult(TurnOnSteps.afterStart(started))
         finish()
     }
 }
@@ -111,6 +130,12 @@ object TurnOnSteps {
         ready() -> Activity.RESULT_OK
         else -> null
     }
+
+    /**
+     * After staff allowed it: done once screen sharing started. If Android refused to start it, "no answer"
+     * (RESULT_CANCELED, 0), which NextPOS treats as not done and checks status, never a crash (NXTPOSV2RS-83).
+     */
+    fun afterStart(started: Boolean): Int = if (started) Activity.RESULT_OK else Activity.RESULT_CANCELED
 
     /** Android's prompt answered: done only when staff allowed it and Android gave the permission. */
     fun answer(promptResult: Int, gotPermission: Boolean): Int =
