@@ -190,6 +190,9 @@ class MainService : Service() {
     private val wakeLock: PowerManager.WakeLock by lazy { powerManager.newWakeLock(PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "rustdesk:wakelock")}
 
     companion object {
+        /** NextPOS: the running service, so switching support off can stop screen sharing. */
+        @Volatile
+        var running: MainService? = null
         private var _isReady = false // media permission ready status
         private var _isStart = false // screen capture start status
         private var _isAudioStart = false // audio capture start status
@@ -248,17 +251,35 @@ class MainService : Service() {
         updateScreenInfo(resources.configuration.orientation)
         initNotification()
 
+        running = this
+        // NextPOS: while the store has support switched off, the support server doesn't start at
+        // all; switching on starts it (NXTPOSV2-358).
+        if (!NextposSwitch.isOff(this)) startSupportServer()
+
+        createForegroundNotification()
+    }
+
+    private var serverStarted = false
+
+    /** Starts the support server once per process: RustDesk's own start, then NextPOS's parts. */
+    fun startSupportServer() {
+        if (serverStarted) return
+        serverStarted = true
         // keep the config dir same with flutter
         val prefs = applicationContext.getSharedPreferences(KEY_SHARED_PREFERENCES, FlutterActivity.MODE_PRIVATE)
         val configPath = prefs.getString(KEY_APP_DIR_CONFIG_PATH, "") ?: ""
         val homePath = applicationContext.getExternalFilesDir(null)?.absolutePath
             ?: applicationContext.filesDir.absolutePath
         FFI.startServer(configPath, homePath, "")
-
-        createForegroundNotification()
+        // NextPOS: the store's switch, as stored, in case it changed while the server wasn't running.
+        NextposSwitch.applyAtStart(this)
+        // NextPOS: the support app's own heartbeat to the portal (NXTPOSV2-358).
+        NextposHeartbeat.start(this)
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
+        NextposHeartbeat.stop()
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
         super.onDestroy()
@@ -347,6 +368,12 @@ class MainService : Service() {
         Log.d("whichService", "this service: ${Thread.currentThread()}")
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACT_INIT_MEDIA_PROJECTION_AND_SERVICE) {
+            // NextPOS: switched off by the store: no screen sharing, and nothing asks (NXTPOSV2-358).
+            if (NextposSwitch.isOff(this)) {
+                Log.w(logTag, "NextPOS: support is switched off by the store; not starting")
+                return START_NOT_STICKY
+            }
+            startSupportServer()
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
                 FFI.startService()
             }
