@@ -70,4 +70,14 @@ object HeartbeatFormat {
     /** What to do after an answer: wait an hour on "off" or 429, otherwise the next 5-minute cycle. */
     fun nextWaitMinutes(status: Int, body: String): Int =
         if (status == 429 || (status == 200 && body.replace(" ", "").contains("\"result\":\"off\""))) 60 else 5
+
+    /**
+     * Send now? When the wait is over; or at once for a new secret, unless the portal said "off"
+     * or 429 (then the hour is kept). [lastTried] is the last secret_made tried, sent or not.
+     */
+    fun shouldSend(made: String, lastTried: String?, now: Long, nextAt: Long, holding: Boolean): Boolean =
+        now >= nextAt || (made != lastTried && !holding)
+
+    /** Store and Station IDs as sent in a header and signed: letters, digits and . _ : - only. */
+    fun validId(v: String?): Boolean = v != null && Regex("[A-Za-z0-9._:-]{1,128}").matches(v)
 }

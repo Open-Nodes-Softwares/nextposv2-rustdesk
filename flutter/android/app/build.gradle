@@ -123,6 +123,11 @@ android {
         def portal = rootProject.file("../../nextpos/${portalFile}").readLines()
             .collect { it.replaceAll(/#.*/, '').trim() }.find { it } ?: ''
         if (!(portal ==~ /https:\/\/[a-z0-9.:-]+/) && !(bench && portal == '')) throw new GradleException("nextpos/${portalFile}: no https address")
+        if (bench && portal != '') {
+            def real = rootProject.file('../../nextpos/android-portal.txt').readLines()
+                .collect { it.replaceAll(/#.*/, '').trim() }.find { it }
+            if (portal == real) throw new GradleException("nextpos/android-portal-bench.txt: never the real portal")
+        }
         buildConfigField "String", "NEXTPOS_PORTAL", "\"${portal}\""
     }
 

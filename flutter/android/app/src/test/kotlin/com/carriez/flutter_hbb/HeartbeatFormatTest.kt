@@ -1,6 +1,7 @@
 package com.carriez.flutter_hbb
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigInteger
@@ -65,5 +66,29 @@ class HeartbeatFormatTest {
         assertEquals(5, HeartbeatFormat.nextWaitMinutes(200, """{"result":"recorded"}"""))
         assertEquals(5, HeartbeatFormat.nextWaitMinutes(401, "refused"))
         assertEquals(5, HeartbeatFormat.nextWaitMinutes(0, ""))
+    }
+
+    @Test
+    fun sendsOnTheCycleAtOnceForANewSecretButKeepsTheHour() {
+        // The wait is over.
+        assertTrue(HeartbeatFormat.shouldSend("a", "a", 1000, 1000, holding = false))
+        // Same secret, waiting: no.
+        assertFalse(HeartbeatFormat.shouldSend("a", "a", 999, 1000, holding = false))
+        // A new secret: at once.
+        assertTrue(HeartbeatFormat.shouldSend("b", "a", 999, 1000, holding = false))
+        // Never tried yet: at once.
+        assertTrue(HeartbeatFormat.shouldSend("a", null, 0, 0, holding = false))
+        // After "off" or 429, even a new secret waits the hour.
+        assertFalse(HeartbeatFormat.shouldSend("b", "a", 999, 1000, holding = true))
+    }
+
+    @Test
+    fun idsAreOnlyTheSafeCharacters() {
+        assertTrue(HeartbeatFormat.validId("store-12_a.b:c"))
+        assertFalse(HeartbeatFormat.validId(""))
+        assertFalse(HeartbeatFormat.validId(null))
+        assertFalse(HeartbeatFormat.validId("a\nb"))
+        assertFalse(HeartbeatFormat.validId("caf\u00e9"))
+        assertFalse(HeartbeatFormat.validId("x".repeat(129)))
     }
 }
