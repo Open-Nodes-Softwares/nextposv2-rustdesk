@@ -88,6 +88,30 @@ ENCRYPT_ANDROID = """
           done
           echo "PASS: package name is ca.nextpos.support"
 
+      - name: NextPOS - check backup is off
+        shell: bash
+        run: |
+          # Here-strings, not pipes: under pipefail an early-closing grep -q fails the pipe.
+          # Nothing of the support app may leave the tablet: no cloud backup, no device-to-device
+          # transfer (contract section 12, v0.79; NXTPOSV2-358).
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          for apk in signed-apk/*.apk; do
+            m=$("$AAPT" dump xmltree --file AndroidManifest.xml "$apk")
+            grep -q 'android:allowBackup([^)]*)=false' <<< "$m" || { echo "$apk: allowBackup is not false"; exit 1; }
+            grep -q 'android:fullBackupContent([^)]*)=false' <<< "$m" || { echo "$apk: fullBackupContent is not false"; exit 1; }
+            grep -q 'android:dataExtractionRules' <<< "$m" || { echo "$apk: no dataExtractionRules"; exit 1; }
+          done
+          # The rules themselves, from the source: the built app renames its resource files.
+          r=flutter/android/app/src/main/res/xml/data_extraction_rules.xml
+          for part in cloud-backup device-transfer; do
+            body=$(sed -n "/<$part>/,/<\\/$part>/p" "$r")
+            for d in root file database sharedpref external device_root device_file device_database device_sharedpref; do
+              # Each quote is matched by "." so the pattern needs no escaping in YAML or Python.
+              grep -qE "<exclude domain=.$d. path=.[.]. />" <<< "$body" || { echo "$part doesn't exclude $d"; exit 1; }
+            done
+          done
+          echo "PASS: backup and device transfer are off"
+
       - name: NextPOS - encrypt the app
         if: github.event_name != 'pull_request'
         shell: bash
