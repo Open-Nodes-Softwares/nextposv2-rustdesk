@@ -2,6 +2,7 @@ package com.carriez.flutter_hbb
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
@@ -42,8 +43,10 @@ object NextposHeartbeat {
     const val PREF_STATION_ID = "station_id"
 
     private var executor: ScheduledExecutorService? = null
-    @Volatile private var lastMade: String? = null
+    // On the clock since boot, so setting the tablet's clock can't pause or hurry the heartbeat.
+    @Volatile private var lastTried: String? = null
     @Volatile private var nextSendAt = 0L
+    @Volatile private var holding = false
     private var refusalsLogged = 0
 
     // ---- The key ----
@@ -83,10 +86,13 @@ object NextposHeartbeat {
 
     // ---- The Store ID and Station ID, from the app in charge ----
 
+    /** Only new IDs send at once; the same IDs again (NextPOS sends them at every start) change nothing. */
     fun setIds(ctx: Context, storeId: String, stationId: String) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(PREF_STORE_ID, storeId).putString(PREF_STATION_ID, stationId).apply()
-        nextSendAt = 0 // send with the new IDs at the next check
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(PREF_STORE_ID, null) == storeId && prefs.getString(PREF_STATION_ID, null) == stationId) return
+        prefs.edit().putString(PREF_STORE_ID, storeId).putString(PREF_STATION_ID, stationId).commit()
+        holding = false
+        nextSendAt = 0
     }
 
     // ---- Sending ----
@@ -114,14 +120,18 @@ object NextposHeartbeat {
             val f = JSONObject(FFI.nextposHeartbeatFields())
             if (!f.optBoolean("ready", false)) return
             val made = f.getString("secret_made")
-            val now = System.currentTimeMillis()
-            if (made == lastMade && now < nextSendAt) return
+            val now = SystemClock.elapsedRealtime()
+            if (!HeartbeatFormat.shouldSend(made, lastTried, now, nextSendAt, holding)) return
+            // Marked tried before sending: a failure waits for the next 5-minute cycle, not 15 s.
+            lastTried = made
+            nextSendAt = now + 5 * 60_000L
+            holding = false
             val wait = send(storeId, stationId, f.getString("id"), f.getString("secret"), made)
-            lastMade = made
             nextSendAt = now + wait * 60_000L
-        } catch (e: Exception) {
+            holding = wait >= 60
+        } catch (e: Throwable) {
+            // Anything at all, so the schedule never stops; the next cycle tries again.
             if (refusalsLogged++ < 20) Log.w(TAG, "heartbeat not sent: ${e.javaClass.simpleName}")
-            nextSendAt = System.currentTimeMillis() + 5 * 60_000L
         }
     }
 
@@ -156,8 +166,17 @@ object NextposHeartbeat {
             conn.setFixedLengthStreamingMode(body.size)
             conn.outputStream.use { it.write(body) }
             val status = conn.responseCode
-            val text = (if (status < 400) conn.inputStream else conn.errorStream)
-                ?.use { it.readBytes().take(512).toByteArray().toString(Charsets.UTF_8) } ?: ""
+            // At most 512 bytes of the answer are read, whatever the portal sends.
+            val text = (if (status < 400) conn.inputStream else conn.errorStream)?.use { input ->
+                val buf = ByteArray(512)
+                var n = 0
+                while (n < buf.size) {
+                    val r = input.read(buf, n, buf.size - n)
+                    if (r < 0) break
+                    n += r
+                }
+                String(buf, 0, n, Charsets.UTF_8)
+            } ?: ""
             Log.i(TAG, "heartbeat answer $status")
             return HeartbeatFormat.nextWaitMinutes(status, text)
         } finally {

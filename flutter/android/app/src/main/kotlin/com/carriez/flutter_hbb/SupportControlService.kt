@@ -35,6 +35,8 @@ class SupportControlService : Service() {
         const val RESULT_REFUSED = 1
         const val RESULT_UNKNOWN_CALL = 2
         const val RESULT_BAD_REQUEST = 3
+        /** The tablet couldn't do it (its key store failed); ask again later. */
+        const val RESULT_FAILED = 4
 
         private val ALLOWED get() = NextposCallers.builtIn
     }
@@ -86,16 +88,22 @@ class SupportControlService : Service() {
                     } else if (msg.what == MSG_SET_IDS) {
                         val storeId = msg.data?.getString("store_id")
                         val stationId = msg.data?.getString("station_id")
-                        if (storeId.isNullOrBlank() || stationId.isNullOrBlank() ||
-                            storeId.length > 128 || stationId.length > 128) {
+                        if (!HeartbeatFormat.validId(storeId) || !HeartbeatFormat.validId(stationId)) {
                             reply.arg1 = RESULT_BAD_REQUEST
                         } else {
-                            NextposHeartbeat.setIds(applicationContext, storeId, stationId)
+                            NextposHeartbeat.setIds(applicationContext, storeId!!, stationId!!)
                             reply.arg1 = RESULT_OK
                         }
                     } else {
-                        reply.arg1 = RESULT_OK
-                        reply.data = Bundle().apply { putString("helper_key", NextposHeartbeat.helperKeyHex()) }
+                        // A failing key store must not take the support app down with it.
+                        val key = try {
+                            NextposHeartbeat.helperKeyHex()
+                        } catch (e: Throwable) {
+                            Log.w(TAG, "helper key not available: ${e.javaClass.simpleName}")
+                            null
+                        }
+                        reply.arg1 = if (key == null) RESULT_FAILED else RESULT_OK
+                        if (key != null) reply.data = Bundle().apply { putString("helper_key", key) }
                     }
                 }
                 else -> reply.arg1 = RESULT_UNKNOWN_CALL
