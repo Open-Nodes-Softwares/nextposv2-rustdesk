@@ -838,6 +838,7 @@ jobs:
           cp signed-apk/*.apk nextpos-out/
           # The production app also goes out unsigned, for the owner to sign with NextPOS's release key (NXTPOSV2RS-14).
           if [ "$NEXTPOS_SERVERS" != staging ]; then
+            python3 nextpos/tests/test_unsigned_apk.py   # the script's own tests first (NXTPOSV2RS-74)
             export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
             BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
             for apk in signed-apk/*.apk; do
