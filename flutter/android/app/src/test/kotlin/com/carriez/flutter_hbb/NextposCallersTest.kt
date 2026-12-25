@@ -70,4 +70,17 @@ class NextposCallersTest {
         assertFalse(NextposCallers.mayTurnOn(list, null, certs))
         assertFalse(NextposCallers.mayTurnOn(emptyMap(), "ca.nextpos.pos", certs))
     }
+
+    @Test
+    fun theSharedReleaseCertificateAloneLetsNoOtherAppIn() {
+        // The support app is signed with NextPOS's own release certificate (owner, 2026-12-25). Any other app with that
+        // certificate, the support app itself included, is still refused: the list pairs the certificate with
+        // NextPOS's package name, and only NextPOS's package with it gets in.
+        val sameSigner = { _: String -> listOf(pos) }
+        for (app in listOf("ca.nextpos.support", "ca.nextpos.support.bench", "com.example.trial", "ca.nextpos.pos.extra")) {
+            assertFalse(app, NextposCallers.isAllowed(list, app, listOf(pos)))
+            assertFalse(app, NextposCallers.mayTurnOn(list, app, sameSigner))
+        }
+        assertTrue(NextposCallers.mayTurnOn(list, "ca.nextpos.pos", sameSigner))
+    }
 }
