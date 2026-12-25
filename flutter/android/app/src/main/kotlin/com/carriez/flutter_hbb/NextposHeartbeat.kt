@@ -108,6 +108,8 @@ object NextposHeartbeat {
         try {
             // Only while support is on (contract section 8).
             if (NextposSwitch.isOff(ctx)) return
+            // A bench build with no test portal set sends nothing.
+            if (BuildConfig.NEXTPOS_PORTAL.isEmpty()) return
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val storeId = prefs.getString(PREF_STORE_ID, null) ?: return
             val stationId = prefs.getString(PREF_STATION_ID, null) ?: return

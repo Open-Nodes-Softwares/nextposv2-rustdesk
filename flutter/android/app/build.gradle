@@ -116,9 +116,13 @@ android {
         def callers = callerLines.collect { it.replaceAll(/#.*/, '').trim() }.findAll { it }.join(';')
         buildConfigField "String", "NEXTPOS_CALLERS", "\"${callers}\""
         // NextPOS: where the heartbeat goes (the same portal as the Windows kit's production.json).
-        def portal = rootProject.file('../../nextpos/android-portal.txt').readLines()
-            .collect { it.replaceAll(/#.*/, '').trim() }.find { it }
-        if (!(portal ==~ /https:\/\/[a-z0-9.-]+/)) throw new GradleException("nextpos/android-portal.txt: no https address")
+        // Bench builds read android-portal-bench.txt instead, so a test build never reaches the
+        // real portal; with no address there, a bench build sends no heartbeat at all.
+        def bench = System.getenv('NEXTPOS_SERVERS') == 'staging'
+        def portalFile = bench ? 'android-portal-bench.txt' : 'android-portal.txt'
+        def portal = rootProject.file("../../nextpos/${portalFile}").readLines()
+            .collect { it.replaceAll(/#.*/, '').trim() }.find { it } ?: ''
+        if (!(portal ==~ /https:\/\/[a-z0-9.:-]+/) && !(bench && portal == '')) throw new GradleException("nextpos/${portalFile}: no https address")
         buildConfigField "String", "NEXTPOS_PORTAL", "\"${portal}\""
     }
 
