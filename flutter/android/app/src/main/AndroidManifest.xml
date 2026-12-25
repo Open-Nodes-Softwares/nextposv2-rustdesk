@@ -95,7 +95,6 @@
             android:name=".TurnOnSupportActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:noHistory="true"
             android:theme="@style/Transparent">
             <intent-filter>
                 <action android:name="ca.nextpos.support.action.TURN_ON" />
