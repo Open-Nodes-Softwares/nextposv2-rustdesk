@@ -43,7 +43,11 @@ public class Main extends Activity {
             } else if (mode.equals("turn_on_result")) {
                 startActivityForResult(turnOn, 1);
             } else if (mode.equals("status")) {
-                status(target);
+                call(target, 1);
+            } else if (mode.equals("switch_on")) {
+                call(target, 4);
+            } else if (mode.equals("switch_off")) {
+                call(target, 5);
             }
         } catch (Exception e) {
             Log.w(TAG, "failed: " + e);
@@ -57,9 +61,16 @@ public class Main extends Activity {
         finish();
     }
 
-    private void status(String target) {
+    private static String show(Bundle d) {
+        if (d == null) return "none";
+        StringBuilder out = new StringBuilder("{");
+        for (String k : new java.util.TreeSet<>(d.keySet())) out.append(k).append('=').append(d.get(k)).append(' ');
+        return out.append('}').toString();
+    }
+
+    private void call(String target, int what) {
         final Messenger reply = new Messenger(new Handler(Looper.getMainLooper(), m -> {
-            Log.i(TAG, "status: result=" + m.arg1 + " data=" + (m.getData() == null ? "none" : m.getData().toString()));
+            Log.i(TAG, "call " + m.what + ": result=" + m.arg1 + " data=" + show(m.getData()));
             finish();
             return true;
         }));
@@ -68,14 +79,14 @@ public class Main extends Activity {
         boolean bound = bindService(i, new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, IBinder s) {
                 try {
-                    Message m = Message.obtain(null, 1);
+                    Message m = Message.obtain(null, what);
                     m.replyTo = reply;
                     new Messenger(s).send(m);
                 } catch (Exception e) { Log.w(TAG, "send failed: " + e); finish(); }
             }
             @Override public void onServiceDisconnected(ComponentName n) {}
         }, BIND_AUTO_CREATE);
-        Log.i(TAG, "status: bound=" + bound);
+        Log.i(TAG, "call " + what + ": bound=" + bound);
         if (!bound) finish();
     }
 }
