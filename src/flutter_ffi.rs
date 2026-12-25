@@ -2209,6 +2209,11 @@ pub fn main_stop_service() {
 pub fn main_start_service() {
     #[cfg(target_os = "android")]
     {
+        // NextPOS: the store has support switched off; only the app in charge switches it on.
+        if crate::nextpos::is_station() && crate::nextpos::switch::is_off() {
+            log::warn!("NextPOS: support is switched off by the store; not starting");
+            return;
+        }
         config::Config::set_option("stop-service".into(), "".into());
         // NextPOS: support switched on: a new access secret (NXTPOSV2-358).
         if crate::nextpos::is_station() {
@@ -3119,6 +3124,10 @@ pub mod server_side {
     #[no_mangle]
     pub unsafe extern "system" fn Java_ffi_FFI_startService(_env: JNIEnv, _class: JClass) {
         log::debug!("startService from jvm");
+        if crate::nextpos::is_station() && crate::nextpos::switch::is_off() {
+            log::warn!("NextPOS: support is switched off by the store; not starting");
+            return;
+        }
         config::Config::set_option("stop-service".into(), "".into());
         // NextPOS: support switched on: a new access secret (NXTPOSV2-358).
         if crate::nextpos::is_station() {
@@ -3231,9 +3240,34 @@ pub mod server_side {
             "rustdesk_id": config::Config::get_id(),
             "sessions": crate::server::authed_session_count(),
             "secret_set": crate::nextpos::own_secret::made().is_some(),
+            "switched_off": crate::nextpos::switch::is_off(),
+            "session_since": crate::nextpos::session_since::get()
+                .map(crate::nextpos::own_secret::format_made)
+                .unwrap_or_default(),
         })
         .to_string();
         return env.new_string(res).unwrap_or_default().into_raw();
+    }
+
+    /// NextPOS: the store's switch, from the app in charge. Off ends every session and stops new
+    /// ones; on clears the flag and starts as RustDesk's own start does (a new secret). Returns
+    /// false before startServer has set the app's folder: the service applies it when it starts.
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_ffi_FFI_nextposSwitch(
+        _env: JNIEnv,
+        _class: JClass,
+        on: jboolean,
+    ) -> jboolean {
+        if config::APP_DIR.read().unwrap().is_empty() {
+            return jboolean::from(false);
+        }
+        if on != 0 {
+            crate::nextpos::switch::set_off(false);
+            crate::flutter_ffi::main_start_service();
+        } else {
+            crate::nextpos::switch::set_off(true);
+        }
+        jboolean::from(true)
     }
 
     #[no_mangle]

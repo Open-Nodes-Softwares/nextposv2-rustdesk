@@ -6956,6 +6956,9 @@ mod raii {
                 sender,
                 printer,
             });
+            // NextPOS: since when sessions have been running (NXTPOSV2-358).
+            #[cfg(target_os = "android")]
+            crate::nextpos::session_since::update(AUTHED_CONNS.lock().unwrap().len());
             Self::check_wake_lock();
             use std::sync::Once;
             static _ONCE: Once = Once::new();
@@ -7094,6 +7097,8 @@ mod raii {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             clear_relative_mouse_active(self.0);
             AUTHED_CONNS.lock().unwrap().retain(|c| c.conn_id != self.0);
+            #[cfg(target_os = "android")]
+            crate::nextpos::session_since::update(AUTHED_CONNS.lock().unwrap().len());
             // NextPOS: when a session ends, the Android support app makes a new access secret
             // at once, so the one used can't be used again; other sessions keep going
             // (NXTPOSV2-358).

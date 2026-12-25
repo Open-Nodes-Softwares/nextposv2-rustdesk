@@ -20,6 +20,8 @@ class TurnOnSupportActivity : Activity() {
         private const val TAG = "NextposTurnOn"
         const val ACTION_TURN_ON = "ca.nextpos.support.action.TURN_ON"
         const val RESULT_REFUSED = 2
+        /** The store has support switched off; only the app in charge's switch-on call changes that. */
+        const val RESULT_SWITCHED_OFF = 3
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +36,12 @@ class TurnOnSupportActivity : Activity() {
         if (intent?.action != ACTION_TURN_ON || !allowed) {
             Log.w(TAG, "refused: opened by ${opener ?: "an unknown app"}")
             setResult(RESULT_REFUSED)
+            finish()
+            return
+        }
+        if (NextposSwitch.isOff(this)) {
+            Log.w(TAG, "not turned on: the store has support switched off")
+            setResult(RESULT_SWITCHED_OFF)
             finish()
             return
         }

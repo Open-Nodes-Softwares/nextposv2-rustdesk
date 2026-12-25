@@ -190,6 +190,9 @@ class MainService : Service() {
     private val wakeLock: PowerManager.WakeLock by lazy { powerManager.newWakeLock(PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "rustdesk:wakelock")}
 
     companion object {
+        /** NextPOS: the running service, so switching support off can stop screen sharing. */
+        @Volatile
+        var running: MainService? = null
         private var _isReady = false // media permission ready status
         private var _isStart = false // screen capture start status
         private var _isAudioStart = false // audio capture start status
@@ -254,6 +257,9 @@ class MainService : Service() {
         val homePath = applicationContext.getExternalFilesDir(null)?.absolutePath
             ?: applicationContext.filesDir.absolutePath
         FFI.startServer(configPath, homePath, "")
+        // NextPOS: the store's switch, as stored, before anything can start (NXTPOSV2-358).
+        NextposSwitch.applyAtStart(this)
+        running = this
         // NextPOS: the support app's own heartbeat to the portal (NXTPOSV2-358).
         NextposHeartbeat.start(this)
 
@@ -261,6 +267,7 @@ class MainService : Service() {
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
         NextposHeartbeat.stop()
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
@@ -350,6 +357,11 @@ class MainService : Service() {
         Log.d("whichService", "this service: ${Thread.currentThread()}")
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACT_INIT_MEDIA_PROJECTION_AND_SERVICE) {
+            // NextPOS: switched off by the store: no screen sharing, and nothing asks (NXTPOSV2-358).
+            if (NextposSwitch.isOff(this)) {
+                Log.w(logTag, "NextPOS: support is switched off by the store; not starting")
+                return START_NOT_STICKY
+            }
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
                 FFI.startService()
             }

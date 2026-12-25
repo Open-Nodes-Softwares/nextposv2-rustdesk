@@ -271,6 +271,64 @@ pub mod own_secret {
     }
 }
 
+
+/// The store owner's switch for remote support, given by the app in charge (contract section 8,
+/// v0.117; NXTPOSV2-358). Kept in the support app's own settings, so RustDesk's own "start
+/// service" (its screen, or a restart) can't switch support back on while the store has it off.
+#[cfg(target_os = "android")]
+pub mod switch {
+    use hbb_common::config::Config;
+
+    const KEY: &str = "nextpos-switched-off";
+
+    pub fn is_off() -> bool {
+        Config::get_option(KEY) == "Y"
+    }
+
+    /// Off: no new sessions (RustDesk's own stopped state), and every running session ends now.
+    /// On: only the flag clears; starting is RustDesk's own start, which also makes a new secret.
+    pub fn set_off(off: bool) {
+        if off {
+            Config::set_option(KEY.into(), "Y".into());
+            Config::set_option("stop-service".into(), "Y".into());
+            crate::ui_cm_interface::close_all();
+            crate::rendezvous_mediator::RendezvousMediator::restart();
+        } else {
+            Config::set_option(KEY.into(), "".into());
+        }
+    }
+}
+
+/// Since when sessions have been running without a break, for "is a session running, and since
+/// when" (contract section 8, v0.117). Memory only.
+pub mod session_since {
+    use std::sync::Mutex;
+
+    static SINCE: Mutex<Option<u64>> = Mutex::new(None);
+
+    /// The time to keep after the number of signed-in sessions changed to `count`.
+    pub fn next(prev: Option<u64>, count: usize, now: u64) -> Option<u64> {
+        if count == 0 {
+            None
+        } else {
+            prev.or(Some(now))
+        }
+    }
+
+    pub fn update(count: usize) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut since = SINCE.lock().unwrap();
+        *since = next(*since, count, now);
+    }
+
+    pub fn get() -> Option<u64> {
+        *SINCE.lock().unwrap()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -367,5 +425,15 @@ mod tests {
         assert_eq!(non_empty(Some("  ")), None);
         assert_eq!(non_empty(None), None);
         assert_eq!(non_empty(Some(" a ")), Some("a"));
+    }
+
+    #[test]
+    fn session_since_starts_with_the_first_and_clears_when_none_are_left() {
+        use super::session_since::next;
+        assert_eq!(next(None, 1, 100), Some(100));
+        assert_eq!(next(Some(100), 2, 200), Some(100));
+        assert_eq!(next(Some(100), 1, 300), Some(100));
+        assert_eq!(next(Some(100), 0, 400), None);
+        assert_eq!(next(None, 0, 500), None);
     }
 }
