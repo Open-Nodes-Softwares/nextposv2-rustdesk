@@ -184,11 +184,11 @@ object TurnOnSteps {
      * (RESULT_CANCELED, 0), which NextPOS treats as not done and checks status, never a crash (NXTPOSV2RS-83).
      */
     /**
-     * How the permission reaches the service after Allow (NXTPOSV2RS-87): a service already running in the foreground
-     * gets it with a plain start; only a service not running yet is started as a foreground service, which Android
-     * refuses once the app counts as in the background.
+     * How the permission reaches the service after Allow (NXTPOSV2RS-87): a service already in the foreground gets it
+     * with a plain start; only one that isn't is started as a foreground service, which Android refuses once the app
+     * counts as in the background.
      */
-    fun startAsForeground(serviceRunning: Boolean): Boolean = !serviceRunning
+    fun startAsForeground(serviceInForeground: Boolean): Boolean = !serviceInForeground
 
     /**
      * After a "no": stop the service only while it is still waiting for Allow, so things are as they were. Support

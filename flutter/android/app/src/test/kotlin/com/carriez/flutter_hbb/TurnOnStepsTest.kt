@@ -64,8 +64,8 @@ class TurnOnStepsTest {
     // NXTPOSV2RS-87: Android refuses a foreground start once the prompt has been up about 10 seconds.
     @Test
     fun aRunningServiceGetsThePermissionWithAPlainStart() {
-        assertEquals(false, TurnOnSteps.startAsForeground(serviceRunning = true))
-        assertEquals(true, TurnOnSteps.startAsForeground(serviceRunning = false))
+        assertEquals(false, TurnOnSteps.startAsForeground(serviceInForeground = true))
+        assertEquals(true, TurnOnSteps.startAsForeground(serviceInForeground = false))
     }
 
     @Test
@@ -99,5 +99,12 @@ class TurnOnStepsTest {
     fun switchedOffWhileAskedIsNotDone() {
         assertEquals(switchedOff, TurnOnSteps.afterAllow { true })
         assertNull(TurnOnSteps.afterAllow { false })
+    }
+
+    @Test
+    fun everyStartOfTheServiceReachesTheForeground() {
+        val svc = java.io.File("src/main/kotlin/com/carriez/flutter_hbb/MainService.kt").readText()
+        assertTrue("an early start to a service out of the foreground", svc.contains("if (intent?.action == null && !foreground) createForegroundNotification()"))
+        assertTrue("a start that finds support switched off", svc.contains("if (!foreground) { createForegroundNotification(); destroy() }"))
     }
 }

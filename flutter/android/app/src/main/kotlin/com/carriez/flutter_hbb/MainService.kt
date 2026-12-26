@@ -395,6 +395,9 @@ class MainService : Service() {
             if (NextposSwitch.isOff(this)) {
                 Log.w(logTag, "NextPOS: support is switched off by the store; not starting")
                 waitForAllow = false
+                // Started as a foreground service just before the switch went off: Android still needs
+                // startForeground within seconds, then the service goes again (re-review).
+                if (!foreground) { createForegroundNotification(); destroy() }
                 return START_NOT_STICKY
             }
             waitForAllow = false
@@ -415,7 +418,8 @@ class MainService : Service() {
         }
         // NextPOS (NXTPOSV2RS-87): the turn-on screen's early start, also of a service that's running but was taken out
         // of the foreground: come (back) to the foreground, as Android requires within seconds of that start.
-        if (intent?.action == null && waitForAllow && !foreground) createForegroundNotification()
+        // Not tied to waitForAllow: a switch-on can clear it first, and Android still needs startForeground (re-review).
+        if (intent?.action == null && !foreground) createForegroundNotification()
         return START_NOT_STICKY // don't use sticky (auto restart), the new service (from auto restart) will lose control
     }
 
