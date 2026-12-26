@@ -53,4 +53,11 @@ class TurnOnStepsTest {
         assertEquals(staffSaidNo, TurnOnSteps.answer(Activity.RESULT_CANCELED, true))
         assertEquals(staffSaidNo, TurnOnSteps.answer(42, true))
     }
+
+    @Test
+    fun aRefusedStartIsNotDoneAndNotOneOfTheFourAnswers() {
+        assertEquals(done, TurnOnSteps.afterStart(true))
+        assertEquals(Activity.RESULT_CANCELED, TurnOnSteps.afterStart(false))
+        assertTrue(TurnOnSteps.afterStart(false) !in listOf(done, refused, switchedOff, staffSaidNo))
+    }
 }
