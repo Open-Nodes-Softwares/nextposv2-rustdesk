@@ -812,7 +812,8 @@ impl RendezvousMediator {
         let peer_addr_v6 = hbb_common::AddrMangle::decode(&fla.socket_addr_v6);
         let relay_server = self.get_relay_server(fla.relay_server.clone());
         remember_reported_relay(&relay_server, Instant::now());
-        let relay = use_ws() || Config::is_proxy();
+        // NextPOS: a station always goes through our relay, never a direct LAN connection (NXTPOSV2RS-86).
+        let relay = use_ws() || Config::is_proxy() || crate::nextpos::station_relay_only();
         let mut socket_addr_v6 = Default::default();
         let meta = connection_meta(
             fla.control_permissions.clone().into_option(),
@@ -1101,7 +1102,9 @@ impl RendezvousMediator {
         }
         let peer_addr_v6 = hbb_common::AddrMangle::decode(&ph.socket_addr_v6);
         let local_proxy = use_ws() || Config::is_proxy();
-        let relay = local_proxy || ph.force_relay;
+        // NextPOS: a station always goes through our relay, whatever the request says: no UDP or TCP hole
+        // punching, so no direct connection (contract 0.129, NXTPOSV2RS-86; security review).
+        let relay = local_proxy || ph.force_relay || crate::nextpos::station_relay_only();
         let mut socket_addr_v6 = Default::default();
         let meta = connection_meta(
             ph.control_permissions.clone().into_option(),
