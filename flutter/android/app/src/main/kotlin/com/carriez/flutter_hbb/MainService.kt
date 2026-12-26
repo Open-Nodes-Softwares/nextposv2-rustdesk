@@ -201,6 +201,10 @@ class MainService : Service() {
          */
         @Volatile
         var waitForAllow = false
+
+        /** In the foreground now, not merely running: a bound service can outlive switching support off. */
+        val inForeground: Boolean
+            get() = running?.foreground == true
         private var _isReady = false // media permission ready status
         private var _isStart = false // screen capture start status
         private var _isAudioStart = false // audio capture start status
@@ -269,8 +273,16 @@ class MainService : Service() {
 
     private var serverStarted = false
 
+    /** NextPOS (NXTPOSV2RS-87): set by startForeground, cleared by destroy(). */
+    @Volatile
+    var foreground = false
+        private set
+
     /** Starts the support server once per process: RustDesk's own start, then NextPOS's parts. */
     fun startSupportServer() {
+        // NextPOS (NXTPOSV2RS-87): any real start of support ends the turn-on screen's wait, so its Cancel never
+        // stops a service someone else is now using.
+        waitForAllow = false
         if (serverStarted) return
         serverStarted = true
         // keep the config dir same with flutter
@@ -382,6 +394,7 @@ class MainService : Service() {
             // NextPOS: switched off by the store: no screen sharing, and nothing asks (NXTPOSV2-358).
             if (NextposSwitch.isOff(this)) {
                 Log.w(logTag, "NextPOS: support is switched off by the store; not starting")
+                waitForAllow = false
                 return START_NOT_STICKY
             }
             waitForAllow = false
@@ -400,6 +413,9 @@ class MainService : Service() {
                 requestMediaProjection()
             }
         }
+        // NextPOS (NXTPOSV2RS-87): the turn-on screen's early start, also of a service that's running but was taken out
+        // of the foreground: come (back) to the foreground, as Android requires within seconds of that start.
+        if (intent?.action == null && waitForAllow && !foreground) createForegroundNotification()
         return START_NOT_STICKY // don't use sticky (auto restart), the new service (from auto restart) will lose control
     }
 
@@ -725,6 +741,7 @@ class MainService : Service() {
         microphoneForegroundService = false
         checkMediaPermission()
         stopForeground(true)
+        foreground = false
         stopService(Intent(this, FloatingWindowService::class.java))
         stopSelf()
     }
@@ -904,6 +921,7 @@ class MainService : Service() {
         } else {
             startForeground(DEFAULT_NOTIFY_ID, notification)
         }
+        foreground = true
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

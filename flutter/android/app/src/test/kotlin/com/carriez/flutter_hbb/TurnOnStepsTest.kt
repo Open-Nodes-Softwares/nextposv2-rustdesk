@@ -76,18 +76,28 @@ class TurnOnStepsTest {
         assertTrue("onCreate starts the service", early > 0)
         assertTrue("and does it before showing the prompt", ask > early)
         assertTrue("the hand-over after Allow asks TurnOnSteps how to start",
-            src.contains("TurnOnSteps.startAsForeground(MainService.running != null)"))
+            src.contains("TurnOnSteps.startAsForeground(MainService.inForeground)"))
     }
 
     @Test
-    fun aNoStopsOnlyWhatTheTurnOnScreenStarted() {
-        assertEquals(true, TurnOnSteps.stopOnNo(startedHere = true))
-        assertEquals(false, TurnOnSteps.stopOnNo(startedHere = false))
+    fun aNoStopsTheServiceOnlyWhileItStillWaitsForAllow() {
+        assertEquals(true, TurnOnSteps.stopOnNo(waitingForAllow = true))
+        assertEquals(false, TurnOnSteps.stopOnNo(waitingForAllow = false))
         val src = java.io.File("src/main/kotlin/com/carriez/flutter_hbb/TurnOnSupportActivity.kt").readText()
         val no = src.indexOf("staff said no to screen sharing\")")
         assertTrue("a no undoes the early start", no > 0 && src.indexOf("undoEarlyStart()", no) in no..(no + 120))
+        assertTrue("so does Allow that couldn't be used", src.contains("if (!started) undoEarlyStart()"))
+        assertTrue("decided on the wait, not on who started it", src.contains("TurnOnSteps.stopOnNo(MainService.waitForAllow)"))
         val svc = java.io.File("src/main/kotlin/com/carriez/flutter_hbb/MainService.kt").readText()
         assertTrue("the support server waits for Allow when started early",
             svc.contains("if (!NextposSwitch.isOff(this) && !waitForAllow) startSupportServer()"))
+        val start = svc.indexOf("fun startSupportServer()")
+        assertTrue("any real start ends the wait", start > 0 && svc.indexOf("waitForAllow = false", start) in start..(start + 300))
+    }
+
+    @Test
+    fun switchedOffWhileAskedIsNotDone() {
+        assertEquals(switchedOff, TurnOnSteps.afterAllow { true })
+        assertNull(TurnOnSteps.afterAllow { false })
     }
 }

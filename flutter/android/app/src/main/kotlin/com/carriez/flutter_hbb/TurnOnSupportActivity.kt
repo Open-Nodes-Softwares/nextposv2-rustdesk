@@ -28,18 +28,13 @@ class TurnOnSupportActivity : Activity() {
         /** Staff tapped Cancel (or went back) on Android's screen-sharing prompt. */
         const val RESULT_STAFF_SAID_NO = 4
         private const val ASKING = "nextpos-asking"
-        private const val STARTED_HERE = "nextpos-started-here"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Recreated while the prompt is open (a turn of the screen): the answer still comes
         // to onActivityResult, so ask nothing again.
-        if (savedInstanceState?.getBoolean(ASKING) == true) {
-            asking = true
-            startedHere = savedInstanceState.getBoolean(STARTED_HERE)
-            return
-        }
+        if (savedInstanceState?.getBoolean(ASKING) == true) { asking = true; return }
         // Who opened it, as the system tells it: the opener's uid when it shares its identity
         // (Android 14+, ActivityOptions.setShareIdentityEnabled(true)), otherwise the calling
         // package when opened with startActivityForResult. Neither can be set by the opener.
@@ -85,24 +80,25 @@ class TurnOnSupportActivity : Activity() {
      * wait for staff's Allow. A refusal here is only logged: the start after Allow is still tried, as before.
      */
     private fun startServiceEarly() {
-        if (MainService.running != null) return
+        if (MainService.inForeground) return
         try {
             MainService.waitForAllow = true
             val idle = Intent(this, MainService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(idle) else startService(idle)
-            startedHere = true
         } catch (e: IllegalStateException) {
             MainService.waitForAllow = false
             Log.w(TAG, "Android didn't let the support service start before asking: $e")
         }
     }
 
-    /** This screen started the service, so a "no" stops it again (the lead, 2026-12-26). */
-    private var startedHere = false
-
+    /**
+     * A "no", or Allow that couldn't be used, puts things back as they were (the lead, 2026-12-26): the service is
+     * stopped only while it is still waiting for Allow. Any real start of support (boot, switching on, RustDesk's own
+     * start, another turn-on's Allow) clears the wait first, so a service someone else is using is never stopped
+     * (security review).
+     */
     private fun undoEarlyStart() {
-        if (!TurnOnSteps.stopOnNo(startedHere)) return
-        startedHere = false
+        if (!TurnOnSteps.stopOnNo(MainService.waitForAllow)) return
         MainService.waitForAllow = false
         MainService.running?.destroy() ?: stopService(Intent(this, MainService::class.java))
     }
@@ -110,7 +106,6 @@ class TurnOnSupportActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(ASKING, asking)
-        outState.putBoolean(STARTED_HERE, startedHere)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -137,6 +132,14 @@ class TurnOnSupportActivity : Activity() {
         super.onResume()
         val data = staffPermission ?: return
         staffPermission = null
+        // Switched off while the prompt was open: the service won't share, so say so (security review).
+        TurnOnSteps.afterAllow { NextposSwitch.isOff(this) }?.let {
+            Log.w(TAG, "not turned on: the store switched support off while staff were asked")
+            undoEarlyStart()
+            setResult(it)
+            finish()
+            return
+        }
         val start = Intent(this, MainService::class.java).apply {
             action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
             putExtra(EXT_MEDIA_PROJECTION_RES_INTENT, data)
@@ -144,7 +147,7 @@ class TurnOnSupportActivity : Activity() {
         val started = try {
             // Already running in the foreground (started before asking): hand it the permission with a plain start,
             // which Android allows an app with a service in the foreground. Otherwise start it as before.
-            if (TurnOnSteps.startAsForeground(MainService.running != null) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (TurnOnSteps.startAsForeground(MainService.inForeground) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(start)
             } else {
                 startService(start)
@@ -154,6 +157,7 @@ class TurnOnSupportActivity : Activity() {
             Log.w(TAG, "Android didn't let screen sharing start: $e")
             false
         }
+        if (!started) undoEarlyStart()
         setResult(TurnOnSteps.afterStart(started))
         finish()
     }
@@ -187,10 +191,15 @@ object TurnOnSteps {
     fun startAsForeground(serviceRunning: Boolean): Boolean = !serviceRunning
 
     /**
-     * After a "no": stop the service only when the turn-on screen started it, so things are as they were. Support
-     * already on (after a boot, or turned on earlier) is left alone (the lead, 2026-12-26).
+     * After a "no": stop the service only while it is still waiting for Allow, so things are as they were. Support
+     * already on, or started by anything else since (after a boot, switched on, turned on earlier), is left alone
+     * (the lead, 2026-12-26; security review).
      */
-    fun stopOnNo(startedHere: Boolean): Boolean = startedHere
+    fun stopOnNo(waitingForAllow: Boolean): Boolean = waitingForAllow
+
+    /** After Allow, before using it: switched off in the meantime answers "switched off", not "done". */
+    fun afterAllow(switchedOff: () -> Boolean): Int? =
+        if (switchedOff()) TurnOnSupportActivity.RESULT_SWITCHED_OFF else null
 
     fun afterStart(started: Boolean): Int = if (started) Activity.RESULT_OK else Activity.RESULT_CANCELED
 
