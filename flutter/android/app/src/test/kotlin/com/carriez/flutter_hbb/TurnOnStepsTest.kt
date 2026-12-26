@@ -78,4 +78,16 @@ class TurnOnStepsTest {
         assertTrue("the hand-over after Allow asks TurnOnSteps how to start",
             src.contains("TurnOnSteps.startAsForeground(MainService.running != null)"))
     }
+
+    @Test
+    fun aNoStopsOnlyWhatTheTurnOnScreenStarted() {
+        assertEquals(true, TurnOnSteps.stopOnNo(startedHere = true))
+        assertEquals(false, TurnOnSteps.stopOnNo(startedHere = false))
+        val src = java.io.File("src/main/kotlin/com/carriez/flutter_hbb/TurnOnSupportActivity.kt").readText()
+        val no = src.indexOf("staff said no to screen sharing\")")
+        assertTrue("a no undoes the early start", no > 0 && src.indexOf("undoEarlyStart()", no) in no..(no + 120))
+        val svc = java.io.File("src/main/kotlin/com/carriez/flutter_hbb/MainService.kt").readText()
+        assertTrue("the support server waits for Allow when started early",
+            svc.contains("if (!NextposSwitch.isOff(this) && !waitForAllow) startSupportServer()"))
+    }
 }

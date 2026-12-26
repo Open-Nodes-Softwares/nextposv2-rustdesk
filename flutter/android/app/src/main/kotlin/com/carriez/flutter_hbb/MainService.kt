@@ -193,6 +193,14 @@ class MainService : Service() {
         /** NextPOS: the running service, so switching support off can stop screen sharing. */
         @Volatile
         var running: MainService? = null
+
+        /**
+         * NextPOS (NXTPOSV2RS-87): set by the turn-on screen when it starts this service before Android's prompt. The
+         * service then only comes to the foreground; the support server waits for staff's Allow, so a Cancel puts
+         * things back as they were (the lead, 2026-12-26).
+         */
+        @Volatile
+        var waitForAllow = false
         private var _isReady = false // media permission ready status
         private var _isStart = false // screen capture start status
         private var _isAudioStart = false // audio capture start status
@@ -254,7 +262,7 @@ class MainService : Service() {
         running = this
         // NextPOS: while the store has support switched off, the support server doesn't start at
         // all; switching on starts it (NXTPOSV2-358).
-        if (!NextposSwitch.isOff(this)) startSupportServer()
+        if (!NextposSwitch.isOff(this) && !waitForAllow) startSupportServer()
 
         createForegroundNotification()
     }
@@ -376,6 +384,7 @@ class MainService : Service() {
                 Log.w(logTag, "NextPOS: support is switched off by the store; not starting")
                 return START_NOT_STICKY
             }
+            waitForAllow = false
             startSupportServer()
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
                 FFI.startService()
