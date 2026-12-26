@@ -57,6 +57,7 @@ class TurnOnSupportActivity : Activity() {
             return
         }
         Log.i(TAG, "turn on, asked by $opener")
+        startServiceEarly()
         // Ask here rather than through PermissionRequestTransparentActivity, so the answer
         // comes back to us and on to NextPOS.
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -70,6 +71,37 @@ class TurnOnSupportActivity : Activity() {
     }
 
     private var asking = false
+
+    /**
+     * NXTPOSV2RS-87: starts the support service now, while Android still lets this app start one: it has just opened a
+     * screen. This screen is transparent, so once Android's prompt has been up for about 10 seconds Android counts the
+     * app as in the background and refuses (measured on the T60 Pro, Android 16). Started with no action and
+     * MainService.waitForAllow set, the service only comes to the foreground: the support server and screen sharing
+     * wait for staff's Allow. A refusal here is only logged: the start after Allow is still tried, as before.
+     */
+    private fun startServiceEarly() {
+        if (MainService.inForeground) return
+        try {
+            MainService.waitForAllow = true
+            val idle = Intent(this, MainService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(idle) else startService(idle)
+        } catch (e: IllegalStateException) {
+            MainService.waitForAllow = false
+            Log.w(TAG, "Android didn't let the support service start before asking: $e")
+        }
+    }
+
+    /**
+     * A "no", or Allow that couldn't be used, puts things back as they were (the lead, 2026-12-26): the service is
+     * stopped only while it is still waiting for Allow. Any real start of support (boot, switching on, RustDesk's own
+     * start, another turn-on's Allow) clears the wait first, so a service someone else is using is never stopped
+     * (security review).
+     */
+    private fun undoEarlyStart() {
+        if (!TurnOnSteps.stopOnNo(MainService.waitForAllow)) return
+        MainService.waitForAllow = false
+        MainService.running?.destroy() ?: stopService(Intent(this, MainService::class.java))
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -88,6 +120,7 @@ class TurnOnSupportActivity : Activity() {
             return
         }
         Log.i(TAG, "staff said no to screen sharing")   // TurnOnSteps.answer said RESULT_STAFF_SAID_NO
+        undoEarlyStart()
         setResult(RESULT_STAFF_SAID_NO)
         finish()
     }
@@ -99,17 +132,32 @@ class TurnOnSupportActivity : Activity() {
         super.onResume()
         val data = staffPermission ?: return
         staffPermission = null
+        // Switched off while the prompt was open: the service won't share, so say so (security review).
+        TurnOnSteps.afterAllow { NextposSwitch.isOff(this) }?.let {
+            Log.w(TAG, "not turned on: the store switched support off while staff were asked")
+            undoEarlyStart()
+            setResult(it)
+            finish()
+            return
+        }
         val start = Intent(this, MainService::class.java).apply {
             action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
             putExtra(EXT_MEDIA_PROJECTION_RES_INTENT, data)
         }
         val started = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start) else startService(start)
+            // Already running in the foreground (started before asking): hand it the permission with a plain start,
+            // which Android allows an app with a service in the foreground. Otherwise start it as before.
+            if (TurnOnSteps.startAsForeground(MainService.inForeground) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(start)
+            } else {
+                startService(start)
+            }
             true
         } catch (e: IllegalStateException) {   // Android 12+ ForegroundServiceStartNotAllowedException
             Log.w(TAG, "Android didn't let screen sharing start: $e")
             false
         }
+        if (!started) undoEarlyStart()
         setResult(TurnOnSteps.afterStart(started))
         finish()
     }
@@ -135,6 +183,24 @@ object TurnOnSteps {
      * After staff allowed it: done once screen sharing started. If Android refused to start it, "no answer"
      * (RESULT_CANCELED, 0), which NextPOS treats as not done and checks status, never a crash (NXTPOSV2RS-83).
      */
+    /**
+     * How the permission reaches the service after Allow (NXTPOSV2RS-87): a service already in the foreground gets it
+     * with a plain start; only one that isn't is started as a foreground service, which Android refuses once the app
+     * counts as in the background.
+     */
+    fun startAsForeground(serviceInForeground: Boolean): Boolean = !serviceInForeground
+
+    /**
+     * After a "no": stop the service only while it is still waiting for Allow, so things are as they were. Support
+     * already on, or started by anything else since (after a boot, switched on, turned on earlier), is left alone
+     * (the lead, 2026-12-26; security review).
+     */
+    fun stopOnNo(waitingForAllow: Boolean): Boolean = waitingForAllow
+
+    /** After Allow, before using it: switched off in the meantime answers "switched off", not "done". */
+    fun afterAllow(switchedOff: () -> Boolean): Int? =
+        if (switchedOff()) TurnOnSupportActivity.RESULT_SWITCHED_OFF else null
+
     fun afterStart(started: Boolean): Int = if (started) Activity.RESULT_OK else Activity.RESULT_CANCELED
 
     /** Android's prompt answered: done only when staff allowed it and Android gave the permission. */
