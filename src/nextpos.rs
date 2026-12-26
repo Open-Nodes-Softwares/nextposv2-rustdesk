@@ -123,6 +123,18 @@ fn permissions_for<T>(station: bool, from_server: Option<T>) -> Option<T> {
     }
 }
 
+/// Whether this program answers a WebRTC offer that comes with a connection request.
+/// RustDesk answers without reading `enable-webrtc` (see `handle_punch_hole`), so a
+/// station's lock alone wouldn't stop a direct connection or a STUN lookup. A station
+/// never answers; sessions go only through our relay (NXTPOSV2RS-86).
+pub fn station_answers_webrtc() -> bool {
+    answers_webrtc(is_station())
+}
+
+fn answers_webrtc(station: bool) -> bool {
+    !(station && LOCKED_LOCAL_OPTIONS.contains(&("enable-webrtc", "N")))
+}
+
 /// Puts the built-in settings above everything else. Safe to call more than once.
 pub fn apply_build_settings() {
     let settings = build_settings();
@@ -491,5 +503,21 @@ mod tests {
         assert_eq!(next(Some(100), 1, 300), Some(100));
         assert_eq!(next(Some(100), 0, 400), None);
         assert_eq!(next(None, 0, 500), None);
+    }
+
+    #[test]
+    fn a_station_never_answers_a_webrtc_offer() {
+        assert!(!answers_webrtc(true));
+        assert!(answers_webrtc(false));
+    }
+
+    #[test]
+    fn the_connection_request_asks_before_answering_webrtc() {
+        // The refusal only counts if handle_punch_hole asks: without that line, a station
+        // answers any offer whatever the lock says (NXTPOSV2RS-86).
+        let src = include_str!("rendezvous_mediator.rs");
+        let at = src.find("let webrtc_viable = ").expect("handle_punch_hole decides webrtc_viable");
+        let rule = &src[at..at + src[at..].find(';').unwrap()];
+        assert!(rule.contains("crate::nextpos::station_answers_webrtc()"), "{rule}");
     }
 }

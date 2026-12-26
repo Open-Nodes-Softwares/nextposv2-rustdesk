@@ -1116,7 +1116,10 @@ impl RendezvousMediator {
         // syncs over IPC, so this (server) process would read the private-server default of "N"
         // and refuse to answer in exactly the self-hosted deployments the transport is for.
         // A proxy still rules it out — ICE would bypass it and leak the real IP.
+        // NextPOS: a station never answers a WebRTC offer; sessions go only through our relay
+        // (contract section 8, NXTPOSV2RS-86). The lock above isn't read here, so it's checked on its own.
         let webrtc_viable = !ph.webrtc_sdp_offer.is_empty()
+            && crate::nextpos::station_answers_webrtc()
             && !Config::is_proxy()
             && (!webrtc_relay_only || WebRTCStream::has_turn_server());
         let webrtc_sdp_answer = if webrtc_viable {
