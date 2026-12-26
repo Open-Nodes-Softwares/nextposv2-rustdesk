@@ -60,4 +60,22 @@ class TurnOnStepsTest {
         assertEquals(Activity.RESULT_CANCELED, TurnOnSteps.afterStart(false))
         assertTrue(TurnOnSteps.afterStart(false) !in listOf(done, refused, switchedOff, staffSaidNo))
     }
+
+    // NXTPOSV2RS-87: Android refuses a foreground start once the prompt has been up about 10 seconds.
+    @Test
+    fun aRunningServiceGetsThePermissionWithAPlainStart() {
+        assertEquals(false, TurnOnSteps.startAsForeground(serviceRunning = true))
+        assertEquals(true, TurnOnSteps.startAsForeground(serviceRunning = false))
+    }
+
+    @Test
+    fun theServiceStartsBeforeAndroidsPromptIsShown() {
+        val src = java.io.File("src/main/kotlin/com/carriez/flutter_hbb/TurnOnSupportActivity.kt").readText()
+        val early = src.indexOf("        startServiceEarly()\n")
+        val ask = src.indexOf("startActivityForResult(ask, REQ_REQUEST_MEDIA_PROJECTION)")
+        assertTrue("onCreate starts the service", early > 0)
+        assertTrue("and does it before showing the prompt", ask > early)
+        assertTrue("the hand-over after Allow asks TurnOnSteps how to start",
+            src.contains("TurnOnSteps.startAsForeground(MainService.running != null)"))
+    }
 }
