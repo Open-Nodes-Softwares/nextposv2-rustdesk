@@ -389,7 +389,7 @@ pub mod end_note {
     /// Said to the dealer's program when the station ends the session or refuses a sign-in.
     pub const REASON: &str = "The session was ended at the station";
 
-    /// The helper's folder: `%ProgramData%\NextPOS\RemoteSupport` (only administrators and the
+    /// The helper's own folder: `%ProgramData%\NextPOS\RemoteSupport\bin` (only administrators and the
     /// system may write there). The service runs as the system, which always has `ProgramData`;
     /// Windows' usual place is used if it's missing, so the check never quietly turns off.
     #[cfg(windows)]
@@ -398,7 +398,7 @@ pub mod end_note {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-        Some(data.join("NextPOS").join("RemoteSupport").join(NOTE_NAME))
+        Some(data.join("NextPOS").join("RemoteSupport").join("bin").join(NOTE_NAME))
     }
 
     #[cfg(not(windows))]
@@ -446,7 +446,7 @@ mod tests {
     fn the_note_is_in_the_helpers_folder() {
         let p = end_note::path().unwrap();
         let s = p.to_string_lossy().to_lowercase();
-        assert!(s.ends_with(r"\nextpos\remotesupport\end-under-way"), "{s}");
+        assert!(s.ends_with(r"\nextpos\remotesupport\bin\end-under-way"), "{s}");
     }
 
     // These tests never touch the program's shared settings, so other tests
