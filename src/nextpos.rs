@@ -370,9 +370,84 @@ pub mod session_since {
     }
 }
 
+/// Staff end a support session at the station (contract 0.167, section 8, "Ending a session at
+/// the station"; NXTPOSV2RS-88). Before it ends anything, the NextPOS helper writes a note in its
+/// own folder that an end is under way, and deletes it only once the new access secret is in
+/// force. While the note is there, this program closes every connection within a second and
+/// lets nobody sign in, with the old secret or by RustDesk's own reconnect. The note is on disk,
+/// so this holds across a restart of the helper, this program or the PC.
+///
+/// Windows only for now: Android's support app gets its own two calls later (tablets are out of
+/// remote support, contract section 8).
+pub mod end_note {
+    use std::path::{Path, PathBuf};
+
+    /// The note's file name, in the helper's folder. The helper (client repo,
+    /// `station/windows/helper.ps1`) uses the same name.
+    pub const NOTE_NAME: &str = "end-under-way";
+
+    /// Said to the dealer's program when the station ends the session or refuses a sign-in.
+    pub const REASON: &str = "The session was ended at the station";
+
+    /// The helper's folder: `%ProgramData%\NextPOS\RemoteSupport` (only administrators and the
+    /// system may write there). The service runs as the system, which always has `ProgramData`;
+    /// Windows' usual place is used if it's missing, so the check never quietly turns off.
+    #[cfg(windows)]
+    pub fn path() -> Option<PathBuf> {
+        let data = std::env::var_os("ProgramData")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+        Some(data.join("NextPOS").join("RemoteSupport").join(NOTE_NAME))
+    }
+
+    #[cfg(not(windows))]
+    pub fn path() -> Option<PathBuf> {
+        None
+    }
+
+    /// Whether the note at `path` says an end is under way. Anything there counts, even an
+    /// empty or unreadable file; only a missing file means no end is under way.
+    pub fn under_way_at(path: Option<&Path>) -> bool {
+        match path {
+            Some(p) => std::fs::symlink_metadata(p).is_ok(),
+            None => false,
+        }
+    }
+
+    /// True on a station while the helper's note is there: close every connection, refuse every
+    /// sign-in.
+    pub fn under_way() -> bool {
+        super::is_station() && under_way_at(path().as_deref())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_end_under_way_is_seen_only_while_the_note_is_there() {
+        let dir = std::env::temp_dir().join(format!("nextpos-end-note-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = dir.join(end_note::NOTE_NAME);
+        let _ = std::fs::remove_file(&note);
+        assert!(!end_note::under_way_at(Some(&note)), "no note: no end under way");
+        std::fs::write(&note, b"").unwrap();
+        assert!(end_note::under_way_at(Some(&note)), "an empty note still counts");
+        std::fs::remove_file(&note).unwrap();
+        assert!(!end_note::under_way_at(Some(&note)), "note deleted: sign-ins allowed again");
+        assert!(!end_note::under_way_at(None), "no place for a note: nothing under way");
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_note_is_in_the_helpers_folder() {
+        let p = end_note::path().unwrap();
+        let s = p.to_string_lossy().to_lowercase();
+        assert!(s.ends_with(r"\nextpos\remotesupport\end-under-way"), "{s}");
+    }
 
     // These tests never touch the program's shared settings, so other tests
     // in the same run see the device's settings unchanged.
