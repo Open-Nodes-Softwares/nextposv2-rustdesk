@@ -1174,6 +1174,15 @@ impl Connection {
                     }
                 }
                 _ = second_timer.tick() => {
+                    // NextPOS: staff ended the session at the station; every connection closes
+                    // within a second, and the dealer's program is told not to retry
+                    // (contract 0.167; NXTPOSV2RS-88).
+                    if crate::nextpos::end_note::under_way() {
+                        conn.send_close_reason_no_retry(crate::nextpos::end_note::REASON).await;
+                        // Staff are at the station: never lock its screen on them.
+                        conn.on_close("ended at the station", false).await;
+                        break;
+                    }
                     #[cfg(windows)]
                     conn.portable_check();
                     raii::AuthedConnID::check_wake_lock_on_setting_changed();
@@ -1862,6 +1871,12 @@ impl Connection {
         #[cfg(target_os = "android")]
         if crate::nextpos::is_station() && crate::nextpos::switch::is_off() {
             self.send_login_error("Remote support is switched off at this station").await;
+            return false;
+        }
+        // NextPOS: nobody signs in while staff's end of a session is under way, until the new
+        // secret is in force, also after a restart (contract 0.167; NXTPOSV2RS-88).
+        if crate::nextpos::end_note::under_way() {
+            self.send_login_error(crate::nextpos::end_note::REASON).await;
             return false;
         }
         if self.require_2fa.is_some() && !self.is_recent_session(true) && !self.from_switch {
