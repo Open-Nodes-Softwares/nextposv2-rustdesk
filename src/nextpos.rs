@@ -407,11 +407,20 @@ pub mod end_note {
     }
 
     /// Whether the note at `path` says an end is under way. Anything there counts, even an
-    /// empty or unreadable file; only a missing file means no end is under way.
+    /// empty or unreadable file, and so does any error other than "not found" (fails closed):
+    /// only a file known to be missing means no end is under way.
     pub fn under_way_at(path: Option<&Path>) -> bool {
         match path {
-            Some(p) => std::fs::symlink_metadata(p).is_ok(),
+            Some(p) => counts(std::fs::symlink_metadata(p).map(|_| ())),
             None => false,
+        }
+    }
+
+    /// What one look for the note means: there, or any error but "not found", counts.
+    pub fn counts(look: std::io::Result<()>) -> bool {
+        match look {
+            Ok(()) => true,
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound,
         }
     }
 
@@ -447,6 +456,27 @@ mod tests {
         let p = end_note::path().unwrap();
         let s = p.to_string_lossy().to_lowercase();
         assert!(s.ends_with(r"\nextpos\remotesupport\bin\end-under-way"), "{s}");
+    }
+
+    #[test]
+    fn a_note_that_cant_be_checked_counts() {
+        use std::io::{Error, ErrorKind};
+        assert!(end_note::counts(Ok(())), "a note there counts");
+        assert!(!end_note::counts(Err(Error::from(ErrorKind::NotFound))), "only a missing note doesn't");
+        assert!(end_note::counts(Err(Error::from(ErrorKind::PermissionDenied))), "can't look: fails closed");
+        assert!(end_note::counts(Err(Error::from(ErrorKind::Other))), "any other error: fails closed");
+    }
+
+    // The two places the server obeys the note (source checks: the connection code can't run
+    // in a unit test without a live session).
+    #[test]
+    fn the_server_obeys_the_note() {
+        let src = include_str!("server/connection.rs").replace('\r', "");
+        let login = src.find("if crate::nextpos::end_note::under_way() {\n            self.send_login_error(crate::nextpos::end_note::REASON).await;\n            return false;");
+        assert!(login.is_some(), "a sign-in is refused while the note is there");
+        let tick = src.find("if crate::nextpos::end_note::under_way() {\n                        conn.send_close_reason_no_retry(crate::nextpos::end_note::REASON).await;");
+        assert!(tick.is_some(), "every open connection is closed while the note is there");
+        assert!(src.contains("conn.on_close(\"ended at the station\", false).await;"), "the station's screen is never locked on staff");
     }
 
     // These tests never touch the program's shared settings, so other tests

@@ -1179,7 +1179,8 @@ impl Connection {
                     // (contract 0.167; NXTPOSV2RS-88).
                     if crate::nextpos::end_note::under_way() {
                         conn.send_close_reason_no_retry(crate::nextpos::end_note::REASON).await;
-                        conn.on_close("ended at the station", true).await;
+                        // Staff are at the station: never lock its screen on them.
+                        conn.on_close("ended at the station", false).await;
                         break;
                     }
                     #[cfg(windows)]
